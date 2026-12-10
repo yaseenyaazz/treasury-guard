@@ -290,10 +290,21 @@ export async function topupOnDevnet(
   provider: ChainProvider,
   address: string,
   ada: string,
+  tries = 3,
 ): Promise<boolean> {
-  if (provider instanceof YaciProvider) {
-    await provider.addressTopup(address, ada);
-    return true;
+  if (!(provider instanceof YaciProvider)) return false;
+  // The devnet faucet can answer 500 while it is still warming up, or when
+  // two integration files top up concurrently — retry, since a repeat topup
+  // only adds funds to a throwaway wallet.
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= tries; attempt++) {
+    try {
+      await provider.addressTopup(address, ada);
+      return true;
+    } catch (error) {
+      lastError = error;
+      if (attempt < tries) await wait(2000);
+    }
   }
-  return false;
+  throw lastError;
 }

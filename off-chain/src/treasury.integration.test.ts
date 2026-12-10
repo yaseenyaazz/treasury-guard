@@ -16,7 +16,7 @@ import { nftNameFromRef } from "@contracts-library/meshjs";
 
 import { findSettingsUtxo, hasBundledBlueprint } from "./contract.js";
 import { chainTime, launchSettings, ProtocolSettings } from "./settings.js";
-import { resolveNetwork, waitForTx, waitUntil } from "./node.js";
+import { resolveNetwork, topupOnDevnet, waitForTx, waitUntil } from "./node.js";
 import {
   decodeTreasuryDatum,
   initialDatum,
@@ -163,11 +163,11 @@ const POLICY = (adminKeyHash: string, allowed: string[]): TreasuryPolicy => ({
     const ownerKeyHash = keyHashOf(ownerAddress);
     const voterKeyHash = keyHashOf(voterAddress);
 
-    await provider.addressTopup(ownerAddress, "10");
-    await provider.addressTopup(ownerAddress, "10000");
-    await provider.addressTopup(ownerAddress, "10000");
-    await provider.addressTopup(voterAddress, "10");
-    await provider.addressTopup(voterAddress, "10000");
+    await topupOnDevnet(provider, ownerAddress, "10");
+    await topupOnDevnet(provider, ownerAddress, "10000");
+    await topupOnDevnet(provider, ownerAddress, "10000");
+    await topupOnDevnet(provider, voterAddress, "10");
+    await topupOnDevnet(provider, voterAddress, "10000");
     await poll(
       () => provider.fetchAddressUTxOs(ownerAddress),
       (utxos) => utxos.length >= 3,
@@ -233,8 +233,11 @@ const POLICY = (adminKeyHash: string, allowed: string[]): TreasuryPolicy => ({
     const ownerUtxos = await provider.fetchAddressUTxOs(ownerAddress);
     const daoSeed = ownerUtxos[0];
     if (daoSeed === undefined) throw new Error("No UTxOs found in owner wallet");
+    // MeshJS UTxOs carry the reference under `.input` — `.txHash` on the
+    // UTxO itself is undefined, which crashed `daoScriptsFor` (the Settings
+    // params encoded an undefined seed) the first time this ran on a devnet.
     const deployment: DaoDeployment = {
-      seedUtxo: { txHash: daoSeed.txHash, outputIndex: daoSeed.outputIndex },
+      seedUtxo: { txHash: daoSeed.input.txHash, outputIndex: daoSeed.input.outputIndex },
       authKeyHash: ownerKeyHash,
       applyDelay: 0,
       stakeTokenPolicy: minted.policyId,
