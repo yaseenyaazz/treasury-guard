@@ -48,6 +48,29 @@ just build-off-chain
 just test-off-chain
 ```
 
+## Frontend: Vite + React dApp
+
+The `frontend/` directory is the TreasuryGuard dApp — dashboard, proposals,
+execution, emergency pause, and payroll (linear vesting) — against **Preprod**.
+It reuses the off-chain builders as TypeScript sources, so the transactions
+it builds are the ones the off-chain tests prove.
+
+```bash
+just frontend            # Vite dev server, http://localhost:5173
+just build-frontend      # tsc --noEmit && vite build
+just test-frontend       # vitest (mount smoke test, config parsing, bech32 round-trip)
+```
+
+Configure it with `frontend/.env` (copy `frontend/.env.example`): Koios is
+the default provider and needs no key; a Demeter Blockfrost key
+(`VITE_DEMETER_API_KEY`) takes precedence when set. The deployment variables
+(`VITE_SETTINGS_DEPLOYMENT`, `VITE_DAO_DEPLOYMENT`, `VITE_GOV_TOKEN_UNIT`)
+are filled in after the Preprod deployment — until then the app shows what
+is missing instead of failing. See `frontend/README.md` for the full
+wiring notes, including the two documented deviations from `AGENTS.md`
+(relative imports of the off-chain builders; the top-level `just frontend`
+recipe the hackathon requires).
+
 ## contracts-library (beta)
 
 The gift card is gated by a **Settings** instance from IOG's [contracts-library](https://github.com/input-output-hk/contracts-library): while its `pause_protocol` flag is `true`, no gift card can be redeemed. The Settings validator ships precompiled in `@contracts-library/meshjs`, so it isn't in `blueprint/plutus.json`. Drive it from the off-chain component, launching Settings before creating any gift card:
@@ -78,3 +101,13 @@ The active network is controlled by a single variable — `CARDANO_NETWORK` in [
 CARDANO_NETWORK=preview
 ```
 To target a different network, edit that one line to `preview`, `preprod`, or `mainnet` and re-run your component's `just` task. Public networks also require a [Demeter](https://demeter.run) API key for that network (`DEMETER_API_KEY`) — set it alongside `CARDANO_NETWORK` in `.env`.
+
+## Security notes (TreasuryGuard)
+
+- **Admin is a single point of trust, by design.** The admin key in the treasury datum can update the spending policy and `Close` (drain) the treasury on its own signature — the same escape hatch as the library smart wallet. It cannot spend without a won DAO poll, cannot reset the period accumulator, and cannot unpause faster than the Settings `applyDelay`. A multisig admin is the follow-up if this key must not stand alone.
+- **Deployment parameters are trusted — verify them.** The treasury script is parameterised by the pause-Settings policy, the DAO proposal policy, and (after the audit fixes) the effect's treasury hash. At deploy time, record the real script hashes and policy IDs in the README/deployment notes and check them against the on-chain instances before funding: a treasury built with the wrong parameters enforces the wrong rules.
+- **Builders only touch datum-verified UTxOs.** Anyone can plant a UTxO at the treasury address with an attacker's datum; `getTreasuryUtxo` decodes each candidate and requires it to match the locally-known policy. Never fund, spend, or close a treasury UTxO found by address lookup alone. The on-chain one-shot NFT binding (see `spec/spec.md` § Threat model) is the planned follow-up.
+- **Fee cap vs. liveness.** The fee cap is a per-transaction ceiling, not a guarantee: if the network fee for a valid spend exceeds `fee_cap`, the spend cannot execute until the admin raises the cap via `UpdatePolicy`. Keep the cap comfortably above the real fee.
+- **Executor change must be allow-listed.** The allow-list check covers every non-treasury output, including the executor's change output — so whoever executes a spend must have their change address in `allowedRecipients`, or the spend fails.
+- **Period-boundary validity windows.** A spend's validity window must sit inside a single period bucket; a window straddling a bucket boundary fails. Builders pick windows well inside the current bucket — do not hand-craft windows that cross one.
+- **Audit fixes (Dec 10, 2026):** stake-credential re-anchoring of continuations rejected; dust tokens preserved in every continuation; full datum decode including the allow-list; planted-UTxO verification in `getTreasuryUtxo`; `Spend` redeemer binds the effect to this treasury's hash. See `spec/spec.md` for the rules and the deferred NFT design.

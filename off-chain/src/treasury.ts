@@ -15,6 +15,7 @@ import {
   type PlutusScript,
   referenceInput,
   resolveScriptHash,
+  serializeAddressObj,
   spend,
   stringToHex,
   TxBuilder,
@@ -112,7 +113,8 @@ export function treasuryDatumToData(d: TreasuryDatum) {
 /** The treasury redeemers as Plutus data. */
 export const treasuryRedeemers = {
   deposit: () => mConStr0([]),
-  spend: (effectHash: string) => mConStr1([effectHash]),
+  spend: (effectHash: string, effectTreasuryHash: string) =>
+    mConStr1([effectHash, effectTreasuryHash]),
   updatePolicy: (newDatum: TreasuryDatum) =>
     mConStr2([treasuryDatumToData(newDatum)]),
   close: () => mConStr3([]),
@@ -121,6 +123,7 @@ export const treasuryRedeemers = {
 type PlutusJson = {
   constructor?: number | bigint;
   fields?: PlutusJson[];
+  list?: PlutusJson[];
   int?: number | bigint;
   bytes?: string;
 };
@@ -135,14 +138,107 @@ function jsonBytes(value: PlutusJson | undefined): string {
   return value.bytes;
 }
 
+function jsonCtor(value: PlutusJson | undefined): number | null {
+  const ctor = value?.constructor;
+  return typeof ctor === "number" || typeof ctor === "bigint" ? Number(ctor) : null;
+}
+
+function jsonList(value: PlutusJson | undefined): PlutusJson[] {
+  if (!Array.isArray(value?.list)) throw new Error("expected a list in the datum");
+  return value.list;
+}
+
+/** A Plutus credential: `Constr 0 [bytes]` (key) or `Constr 1 [bytes]` (script). */
+function jsonCredential(value: PlutusJson | undefined): {
+  hash: string;
+  isScript: boolean;
+} {
+  const ctor = jsonCtor(value);
+  if (ctor !== 0 && ctor !== 1) throw new Error("expected a credential in the datum");
+  const fields = value?.fields ?? [];
+  if (fields.length !== 1) throw new Error("expected a credential in the datum");
+  return { hash: jsonBytes(fields[0]), isScript: ctor === 1 };
+}
+
+/** A Plutus bytes node. Built through a cast: a plain `{bytes}` literal
+ * fails assignability because every object inherits `constructor: Function`
+ * from `Object.prototype`, which conflicts with PlutusJson's `constructor`
+ * field. */
+function jsonBytesNode(hash: string): PlutusJson {
+  return { bytes: hash } as PlutusJson;
+}
+
 /**
- * Decode a treasury datum's scalar fields. The allow-list is not decoded
- * back to bech32 (the caller keeps the list it set); the accumulator and
- * limits are the fields a caller needs to build the next transaction.
+ * A Plutus `Option<StakeCredential>` in CIP-57 JSON form: `Constr 1 []`
+ * (None), or `Constr 0 [Constr 0 [credential]]` (Some(Inline(credential))).
+ * Pointer stake addresses are not supported (the encoder never produces
+ * them). Note: `serializeAddressObj` takes this JSON form, NOT the Mesh
+ * `{alternative, fields}` form — passing Mesh Data throws "Malformed Plutus
+ * data json".
+ */
+function jsonStakeData(value: PlutusJson | undefined): PlutusJson {
+  const ctor = jsonCtor(value);
+  if (ctor === 1) return { constructor: 1, fields: [] };
+  if (ctor !== 0) {
+    throw new Error("expected a stake credential option in the datum");
+  }
+  const fields = value?.fields ?? [];
+  if (fields.length !== 1) {
+    throw new Error("expected a stake credential option in the datum");
+  }
+  const inline = fields[0];
+  if (jsonCtor(inline) !== 0 || (inline?.fields ?? []).length !== 1) {
+    throw new Error(
+      "unsupported stake credential in the datum (only inline is supported)",
+    );
+  }
+  const cred = jsonCredential(inline.fields![0]);
+  const credJson: PlutusJson = {
+    constructor: cred.isScript ? 1 : 0,
+    fields: [jsonBytesNode(cred.hash)],
+  };
+  return { constructor: 0, fields: [{ constructor: 0, fields: [credJson] }] };
+}
+
+/**
+ * A Plutus `Address` (`Constr 0 [payment, stake]`) back to bech32. The
+ * network id is not part of the Plutus representation, so the caller
+ * supplies it (`0` = testnet, `1` = mainnet; this project is testnet).
+ */
+export function datumAddressToBech32(
+  value: PlutusJson,
+  networkId: 0 | 1 = 0,
+): string {
+  if (jsonCtor(value) !== 0) throw new Error("expected an address in the datum");
+  const fields = value?.fields ?? [];
+  if (fields.length !== 2) throw new Error("expected an address in the datum");
+  const payment = jsonCredential(fields[0]);
+  const stake = jsonStakeData(fields[1]);
+  const data: PlutusJson = {
+    constructor: 0,
+    fields: [
+      {
+        constructor: payment.isScript ? 1 : 0,
+        fields: [jsonBytesNode(payment.hash)],
+      },
+      stake,
+    ],
+  };
+  return serializeAddressObj(
+    data as unknown as Parameters<typeof serializeAddressObj>[0],
+    networkId,
+  );
+}
+
+/**
+ * Decode a full treasury datum, including the allow-list. The allow-list
+ * round-trips through bech32 (see `datumAddressToBech32`); callers must use
+ * the decoded list when rebuilding a continuation, never a stale copy.
  */
 export function decodeTreasuryDatum(
   datumCbor: string,
-): Omit<TreasuryDatum, "allowedRecipients"> {
+  networkId: 0 | 1 = 0,
+): TreasuryDatum {
   const json = deserializeDatum<PlutusJson>(datumCbor);
   const fields = json.fields ?? [];
   // `deserializeDatum` returns the constructor index as a bigint (e.g.
@@ -156,6 +252,9 @@ export function decodeTreasuryDatum(
   }
   return {
     adminKeyHash: jsonBytes(fields[0]),
+    allowedRecipients: jsonList(fields[1]).map((a) =>
+      datumAddressToBech32(a, networkId),
+    ),
     perSpendLimit: jsonInt(fields[2]),
     periodIntervalMs: Number(jsonInt(fields[3])),
     periodMaxSpend: jsonInt(fields[4]),
@@ -163,6 +262,40 @@ export function decodeTreasuryDatum(
     spentThisPeriod: jsonInt(fields[6]),
     periodEnd: Number(jsonInt(fields[7])),
   };
+}
+
+/** Do two policies agree on every field the datum carries (the period
+ * accumulator is state, not policy, and is not compared)? */
+export function policyMatches(datum: TreasuryDatum, policy: TreasuryPolicy): boolean {
+  if (datum.adminKeyHash !== policy.adminKeyHash) return false;
+  if (datum.perSpendLimit !== policy.perSpendLimit) return false;
+  if (datum.periodIntervalMs !== policy.periodIntervalMs) return false;
+  if (datum.periodMaxSpend !== policy.periodMaxSpend) return false;
+  if (datum.feeCap !== policy.feeCap) return false;
+  const got = new Set(datum.allowedRecipients);
+  return (
+    policy.allowedRecipients.length === got.size &&
+    policy.allowedRecipients.every((a) => got.has(a))
+  );
+}
+
+/**
+ * The full asset list of a treasury UTxO as a Mesh value object, with the
+ * lovelace quantity replaced by `lovelace`. Non-ADA assets are reproduced
+ * verbatim: the on-chain validator requires identical non-ADA assets in
+ * every continuation, so a builder that emits lovelace-only outputs bricks
+ * the treasury the moment anything (even 1 unit of dust) is sent to it.
+ */
+export function treasuryOutputValue(
+  utxo: UTxO,
+  lovelace: bigint,
+): Record<string, bigint> {
+  const value: Record<string, bigint> = { lovelace };
+  for (const asset of utxo.output.amount) {
+    if (asset.unit === "lovelace") continue;
+    value[asset.unit] = BigInt(asset.quantity);
+  }
+  return value;
 }
 
 /** The compiled treasury validators from a blueprint. */
@@ -204,16 +337,21 @@ export class TreasuryContract {
   private readonly wallet: TxWallet;
   private readonly settings: SettingsRef;
   private readonly proposalPolicy: string;
+  private readonly networkId: 0 | 1;
   private readonly builder: TxBuilder;
   private readonly treasuryCompiledCode: string;
   private readonly effectCompiledCode: string;
   private readonly govTokenCompiledCode: string;
+  /** The policy this instance created (if any): `getTreasuryUtxo` verifies
+   * candidate UTxOs against it when the caller passes no policy. */
+  private knownPolicy?: TreasuryPolicy;
 
   constructor(input: TreasuryContractInput) {
     this.provider = input.provider;
     this.wallet = input.wallet;
     this.settings = input.settings;
     this.proposalPolicy = input.proposalPolicy;
+    this.networkId = input.network === "mainnet" ? 1 : 0;
     this.builder = new TxBuilder({ network: input.network, provider: input.provider });
     if (bundledBlueprint === null) {
       throw new Error(
@@ -239,7 +377,10 @@ export class TreasuryContract {
   }
 
   /** Apply the (proposal policy, treasury hash, recipient, amount)
-   * parameters to the poll-effect script. */
+   * parameters to the poll-effect script. The effect is always bound to
+   * THIS treasury's hash: the on-chain `Spend` redeemer carries the same
+   * hash and the validator requires it to equal its own hash, so an effect
+   * built for another treasury cannot authorise a spend here. */
   effectCbor(recipient: string, amount: bigint): PlutusScript {
     const code = applyParamsToScript(this.effectCompiledCode, [
       this.proposalPolicy,
@@ -267,11 +408,44 @@ export class TreasuryContract {
   }
 
   /** The treasury UTxO (the single UTxO at the treasury address carrying an
-   * inline datum), or undefined. */
-  async getTreasuryUtxo(): Promise<UTxO | undefined> {
+   * inline datum), or undefined.
+   *
+   * A UTxO at the treasury address is NOT trusted on sight: anyone can
+   * plant a UTxO there whose datum names an attacker as admin, and the
+   * on-chain validator enforces whatever datum is on the spent UTxO. So
+   * every candidate's datum is decoded and must match the locally-known
+   * policy (the `expectedPolicy` argument, else the policy this instance
+   * created): admin, allow-list, and all limits. Candidates that fail to
+   * decode, or whose datum does not match, are skipped — never funded,
+   * spent, or closed. Callers that did not create the treasury MUST pass
+   * the policy they deployed with; without it only a sanity check applies.
+   */
+  async getTreasuryUtxo(
+    expectedPolicy?: TreasuryPolicy,
+  ): Promise<UTxO | undefined> {
     const { treasuryAddress } = this.getScripts();
     const utxos = await this.provider.fetchAddressUTxOs(treasuryAddress);
-    return utxos.find((u) => u.output.plutusData !== undefined);
+    const policy = expectedPolicy ?? this.knownPolicy;
+    for (const utxo of utxos) {
+      if (utxo.output.plutusData === undefined) continue;
+      let datum: TreasuryDatum;
+      try {
+        datum = decodeTreasuryDatum(utxo.output.plutusData, this.networkId);
+      } catch {
+        continue;
+      }
+      if (policy !== undefined) {
+        if (!policyMatches(datum, policy)) continue;
+      } else {
+        try {
+          assertSanePolicy(datum);
+        } catch {
+          continue;
+        }
+      }
+      return utxo;
+    }
+    return undefined;
   }
 
   /**
@@ -284,6 +458,7 @@ export class TreasuryContract {
     initialLovelace: bigint,
   ): Promise<BuiltTx> => {
     assertSanePolicy(policy);
+    this.knownPolicy = policy;
     const { treasuryAddress } = this.getScripts();
     return this.builder.build(
       [
@@ -321,7 +496,7 @@ export class TreasuryContract {
         }),
         output({
           address: treasuryAddress,
-          value: { lovelace: inLovelace + addedLovelace },
+          value: treasuryOutputValue(treasuryUtxo, inLovelace + addedLovelace),
           datum: { type: "inline", data: treasuryDatumToData(datum) },
           label: "treasury",
         }),
@@ -369,12 +544,17 @@ export class TreasuryContract {
       spend.plutus({
         utxo: input.treasuryUtxo,
         script: { code: treasuryScript, version: LANGUAGE_VERSION },
-        redeemer: { data: treasuryRedeemers.spend(input.effectHash) },
+        redeemer: {
+          data: treasuryRedeemers.spend(input.effectHash, this.treasuryHash()),
+        },
         label: "treasury",
       }),
       output({
         address: treasuryAddress,
-        value: { lovelace: inLovelace - input.payoutLovelace },
+        value: treasuryOutputValue(
+          input.treasuryUtxo,
+          inLovelace - input.payoutLovelace,
+        ),
         datum: { type: "inline", data: treasuryDatumToData(input.newDatum) },
         label: "treasury",
       }),
@@ -449,7 +629,7 @@ export class TreasuryContract {
         }),
         output({
           address: treasuryAddress,
-          value: { lovelace: inLovelace },
+          value: treasuryOutputValue(treasuryUtxo, inLovelace),
           datum: { type: "inline", data: treasuryDatumToData(newDatum) },
           label: "treasury",
         }),
@@ -479,7 +659,10 @@ export class TreasuryContract {
         }),
         output({
           address: payoutAddress,
-          value: { lovelace: inLovelace },
+          // Close drains everything, including any non-ADA assets that were
+          // dusted into the treasury — emitting lovelace only would strand
+          // them at the script address forever.
+          value: treasuryOutputValue(treasuryUtxo, inLovelace),
           label: "payout",
         }),
       ],

@@ -282,7 +282,7 @@ const POLICY = (adminKeyHash: string, allowed: string[]): TreasuryPolicy => ({
     const policy = POLICY(ownerKeyHash, [ownerAddress, voterAddress]);
     const create = await treasury.createTreasury(policy, TREASURY_FUND);
     await waitForTx(provider, await signAndSubmit(create));
-    let treasuryUtxo = await treasury.getTreasuryUtxo();
+    let treasuryUtxo = await treasury.getTreasuryUtxo(policy);
     expect(treasuryUtxo, "the create tx should produce a treasury UTxO").toBeDefined();
     expect(lovelaceOf(treasuryUtxo)).toBe(TREASURY_FUND);
     let treasuryDatum: TreasuryDatum = initialDatum(policy);
@@ -511,12 +511,12 @@ const POLICY = (adminKeyHash: string, allowed: string[]): TreasuryPolicy => ({
       (u) => u.output.address === voterAddress && lovelaceOf(u) === PAYOUT,
     );
     expect(payoutOut, "the execute tx should pay exactly 100 ADA to the voter").toBeDefined();
-    treasuryUtxo = await treasury.getTreasuryUtxo();
+    treasuryUtxo = await treasury.getTreasuryUtxo(policy);
     expect(lovelaceOf(treasuryUtxo)).toBe(TREASURY_FUND - PAYOUT);
-    treasuryDatum = {
-      ...decodeTreasuryDatum(treasuryUtxo!.output.plutusData!),
-      allowedRecipients: policy.allowedRecipients,
-    };
+    // The decoded datum round-trips the whole policy, including the
+    // allow-list — no stale copy is reattached.
+    treasuryDatum = decodeTreasuryDatum(treasuryUtxo!.output.plutusData!);
+    expect(treasuryDatum.allowedRecipients).toEqual(policy.allowedRecipients);
     expect(treasuryDatum.spentThisPeriod).toBe(PAYOUT);
 
     // 8. Pause the protocol.
@@ -540,7 +540,7 @@ const POLICY = (adminKeyHash: string, allowed: string[]): TreasuryPolicy => ({
       })(),
     ).rejects.toThrow();
     // And the treasury is untouched by the rejected attempt.
-    const treasuryAfter = await treasury.getTreasuryUtxo();
+    const treasuryAfter = await treasury.getTreasuryUtxo(policy);
     expect(lovelaceOf(treasuryAfter)).toBe(TREASURY_FUND - PAYOUT);
   }, 600_000);
 });

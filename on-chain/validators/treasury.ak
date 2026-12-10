@@ -74,8 +74,11 @@ pub type TreasuryRedeemer {
   /// Add funds. Anyone may deposit; pause does not block deposits.
   Deposit
   /// Pay out. `effect` is the poll-effect script that won the DAO poll
-  /// authorising this exact payment.
-  Spend { effect: ScriptHash }
+  /// authorising this exact payment; `effect_treasury` is the treasury
+  /// script hash that effect instance is parameterised with, and must equal
+  /// this validator's own hash — an effect bound to a different treasury
+  /// cannot authorise a spend here, even if it won a poll.
+  Spend { effect: ScriptHash, effect_treasury: ScriptHash }
   /// Rewrite the policy. Admin only; the period accumulator is preserved.
   UpdatePolicy { new_datum: TreasuryDatum }
   /// Drain the treasury. Admin only; no continuation needed.
@@ -101,10 +104,11 @@ validator treasury(
     expect Some(d) = datum
     when redeemer is {
       Deposit -> validate_deposit(d, own_ref, tx)
-      Spend { effect } ->
+      Spend { effect, effect_treasury } ->
         validate_spend(
           d,
           effect,
+          effect_treasury,
           own_ref,
           tx,
           settings_policy,
@@ -181,6 +185,10 @@ fn own_input_and_hash(
 }
 
 /// The single output at the treasury address, if there is exactly one.
+/// The continuation must be an *enterprise* address (no stake credential):
+/// otherwise a Deposit/Spend could silently re-anchor the treasury funds
+/// under an attacker's stake key, moving the UTxO out of the address the
+/// builders (and the NFT binding) track.
 fn treasury_continuation(
   tx: Transaction,
   own_hash: ScriptHash,
@@ -190,6 +198,7 @@ fn treasury_continuation(
       tx.outputs,
       fn(output) {
         output.address.payment_credential == Script(own_hash)
+          && output.address.stake_credential == None
       },
     )
   when outs is {
@@ -227,6 +236,7 @@ fn validate_deposit(
 fn validate_spend(
   d: TreasuryDatum,
   effect: ScriptHash,
+  effect_treasury: ScriptHash,
   own_ref: OutputReference,
   tx: Transaction,
   settings_policy: PolicyId,
@@ -301,6 +311,11 @@ fn validate_spend(
     !settings.pause_protocol,
     // 2. Exactly one poll closed in this tx, declaring `effect` its winner.
     am_i_the_winner(proposal_policy, effect, tx),
+    // 2b. The winning effect is bound to THIS treasury: its parameterised
+    // treasury hash must be this validator's own hash. An effect built for
+    // another treasury (or another deployment) cannot authorise a spend
+    // here, even if it won a poll in the shared DAO.
+    effect_treasury == own_hash,
     // 3. The effect script actually ran as a withdraw-0.
     pairs.has_key(tx.withdrawals, Script(effect)),
     // 4. Every payout (including change) goes to an allow-listed address.
@@ -522,7 +537,34 @@ fn run_spend(tx: Transaction, datum: TreasuryDatum) -> Bool {
     test_settings_token_name,
     test_proposal_policy,
     Some(datum),
-    Spend { effect: test_effect_hash },
+    Spend {
+      effect: test_effect_hash,
+      effect_treasury: test_treasury_policy,
+    },
+    mock_output_reference(0),
+    tx,
+  )
+}
+
+const attacker_vkh =
+  #"88888888888888888888888888888888888888888888888888888888"
+
+test fail_spend_with_effect_bound_to_other_treasury() fail {
+  // The poll genuinely declared `test_effect_hash` the winner, but the
+  // redeemer claims the effect is bound to a different treasury hash.
+  let datum = test_datum()
+  let tx =
+    base_spend_tx(datum, 5_000_000, 200_000)
+      |> with_settings(False)
+  treasury.spend(
+    test_settings_policy,
+    test_settings_token_name,
+    test_proposal_policy,
+    Some(datum),
+    Spend {
+      effect: test_effect_hash,
+      effect_treasury: test_other_effect_hash,
+    },
     mock_output_reference(0),
     tx,
   )
@@ -637,6 +679,58 @@ test fail_spend_without_continuation() fail {
   )
 }
 
+test fail_spend_when_continuation_drops_dust_token() fail {
+  // The treasury input holds 1 unit of a foreign token. A continuation
+  // carrying lovelace only is rejected: non-ADA assets must be preserved
+  // exactly. Builders must reproduce the input's full asset list (see
+  // `treasuryOutputValue` in off-chain/src/treasury.ts) or every
+  // spend/fund/update bricks once anything is dusted into the treasury.
+  let datum = test_datum()
+  let dusty_input =
+    Input {
+      output_reference: mock_output_reference(0),
+      output: Output {
+        address: address.from_script(test_treasury_policy),
+        value:
+          from_lovelace(100_000_000)
+            |> add(
+              #"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "dust",
+              1,
+            ),
+        datum: InlineDatum(datum),
+        reference_script: None,
+      },
+    }
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [dusty_input, test_proposal_input()],
+      outputs: [
+        test_treasury_output(
+          TreasuryDatum {
+            ..datum,
+            spent_this_period: 5_200_000,
+            period_end: 604_800_000,
+          },
+          94_800_000,
+        ),
+        test_payout_output(test_recipient_hash, 5_000_000),
+      ],
+      redeemers: [
+        Pair(
+          SpendPurpose(mock_output_reference(1)),
+          end_proposal_data(Some(test_effect_hash)),
+        ),
+      ],
+      withdrawals: [Pair(Script(test_effect_hash), 0)],
+      validity_range: test_validity_range(1_000_000, 1_060_000),
+      fee: 200_000,
+    }
+      |> with_settings(False)
+  run_spend(tx, datum)
+}
+
 test success_spend_rolls_period_over() {
   // Previous period ended at 604,800,000; the spend lands in the next bucket,
   // so the accumulator restarts at this spend.
@@ -710,6 +804,59 @@ test fail_deposit_shrinking_value() fail {
       outputs: [test_treasury_output(datum, 90_000_000)],
     }
   run_deposit(tx, datum)
+}
+
+test fail_deposit_reanchors_stake_credential() fail {
+  // The continuation carries the same script payment credential but an
+  // attacker's stake credential: the treasury would be re-anchored under a
+  // stake key the builders do not track. Must be rejected.
+  let datum = test_datum()
+  let staked_treasury =
+    address.from_script(test_treasury_policy)
+      |> address.with_delegation_key(attacker_vkh)
+  let tx =
+    Transaction {
+      ..placeholder,
+      inputs: [test_treasury_input(datum, 100_000_000)],
+      outputs: [
+        Output {
+          address: staked_treasury,
+          value: from_lovelace(100_000_000),
+          datum: InlineDatum(datum),
+          reference_script: None,
+        },
+      ],
+    }
+  run_deposit(tx, datum)
+}
+
+test fail_spend_reanchors_stake_credential() fail {
+  // Same re-anchor gap on the spend continuation.
+  let datum = test_datum()
+  let staked_treasury =
+    address.from_script(test_treasury_policy)
+      |> address.with_delegation_key(attacker_vkh)
+  let tx =
+    base_spend_tx(datum, 5_000_000, 200_000)
+      |> with_settings(False)
+  let tx2 =
+    Transaction {
+      ..tx,
+      outputs: [
+        Output {
+          address: staked_treasury,
+          value: from_lovelace(94_800_000),
+          datum: InlineDatum(TreasuryDatum {
+            ..datum,
+            spent_this_period: 5_200_000,
+            period_end: 604_800_000,
+          }),
+          reference_script: None,
+        },
+        test_payout_output(test_recipient_hash, 5_000_000),
+      ],
+    }
+  run_spend(tx2, datum)
 }
 
 test fail_deposit_changing_datum() fail {

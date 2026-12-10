@@ -1,0 +1,38 @@
+# Frontend component (Vite + React + MeshJS) — TreasuryGuard dApp
+# Part of treasury-guard
+#
+# Runs against Preprod by default (VITE_CARDANO_NETWORK in .env). The chain
+# provider is Koios with no key unless VITE_DEMETER_API_KEY is set. The
+# deployment (Settings + DAO instances, governance token) comes from .env —
+# see .env.example. Until those are filled in, the app runs in a
+# "deployment not configured" state that shows what is missing.
+#
+# The off-chain builders in ../off-chain/src are imported as TypeScript
+# sources (relative imports). They need the generated blueprint bundle
+# (../off-chain/src/blueprint.generated.ts, gitignored); the build recipe
+# generates it from ../blueprint/plutus.json when it is absent.
+
+# Install dependencies only when needed — node_modules is missing, or
+# package.json changed since the last install. The frontend imports the
+# off-chain builders as sources (see README.md), and those resolve
+# @meshsdk/* from ../off-chain/node_modules, so that install is ensured too.
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+    @if [ ! -d ../off-chain/node_modules/@meshsdk/core ]; then (cd ../off-chain && npm install --no-fund --no-audit --loglevel=error); fi
+
+# Type-check and bundle the app.
+build: _install
+    @if [ ! -f ../off-chain/src/blueprint.generated.ts ]; then node ../off-chain/scripts/bundle-blueprint.mjs; fi
+    @npm run --silent build
+
+test: _install
+    @if [ ! -f ../off-chain/src/blueprint.generated.ts ]; then node ../off-chain/scripts/bundle-blueprint.mjs; fi
+    @npm run --silent test
+
+# Start the Vite dev server (http://localhost:5173).
+dev: _install
+    @if [ ! -f ../off-chain/src/blueprint.generated.ts ]; then node ../off-chain/scripts/bundle-blueprint.mjs; fi
+    npm run dev
+
+clean:
+    @rm -rf node_modules dist

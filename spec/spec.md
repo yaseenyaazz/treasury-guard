@@ -63,9 +63,9 @@ Holds all treasury funds in a single UTxO at the script address.
 
 | Constructor | Rules |
 |---|---|
-| `Deposit` | Spend the treasury UTxO and recreate it with the **same datum** and value **⊇** the input's. Anyone may deposit. Pause does **not** block deposits: funds may always flow in, never out. |
-| `Spend { effect }` | See § Spend rules. |
-| `UpdatePolicy { new_datum }` | Admin signature required. Continuation carries `new_datum` with the **same value**; `spent_this_period` and `period_end` are **preserved** (a policy update can never reset the period accumulator); new parameters must be sane (`per_spend_limit > 0`, `period_interval > 0`, `period_max_spend >= 0`, `fee_cap > 0`, non-empty allow-list). `admin` itself may change (handover). |
+| `Deposit` | Spend the treasury UTxO and recreate it with the **same datum** and value **⊇** the input's. Anyone may deposit. Pause does **not** block deposits: funds may always flow in, never out. The continuation must be an **enterprise address** (no stake credential) — a Deposit cannot re-anchor the treasury under another stake key. Non-ADA assets in the input are preserved in the continuation. |
+| `Spend { effect, effect_treasury }` | See § Spend rules. `effect_treasury` is the treasury script hash the effect instance is parameterised with, and must equal this validator's own hash. |
+| `UpdatePolicy { new_datum }` | Admin signature required. Continuation carries `new_datum` with the **same value**; `spent_this_period` and `period_end` are **preserved** (a policy update can never reset the period accumulator); new parameters must be sane (`per_spend_limit > 0`, `period_interval > 0`, `period_max_spend >= 0`, `fee_cap > 0`, non-empty allow-list). `admin` itself may change (handover). The continuation must be an enterprise address and preserve non-ADA assets. |
 | `Close` | Admin signature required. No continuation needed: the admin drains the treasury. This is the admin escape hatch, mirroring the library smart wallet's `Close`. |
 
 **Spend rules** — all must hold:
@@ -79,6 +79,10 @@ Holds all treasury funds in a single UTxO at the script address.
    already enforced, on that input, that the poll closed past its tally
    deadline with a strict winner above the `execute` threshold. The treasury
    independently re-checks the declaration.
+2b. **Effect bound to this treasury.** `effect_treasury == own_hash`: the
+   winning effect instance must be parameterised with this treasury's script
+   hash. An effect built for another treasury (or another deployment) cannot
+   authorise a spend here, even if it won a poll in the shared DAO.
 3. **Effect ran.** The transaction carries a reward withdrawal from the
    `effect` script credential (the effect's own `withdraw` handler ran and
    approved — see §2).
@@ -103,7 +107,8 @@ Holds all treasury funds in a single UTxO at the script address.
 7. **Fee cap.** `tx.fee <= fee_cap` (`fee_within_cap`, library predicate).
 8. **Treasury survives.** Exactly one output sits at the treasury address,
    carrying the updated datum (only `spent_this_period` / `period_end`
-   change) and identical non-ADA assets. A spend must actually spend
+   change) and identical non-ADA assets. The continuation address must be
+   an enterprise address (no stake credential). A spend must actually spend
    (`tx_spend > 0`).
 9. **Parameter sanity.** `period_interval > 0`.
 
@@ -158,10 +163,25 @@ the builder and on-chain at the first spend** (a malformed datum fails
 closed — funds lock, they are never spendable outside the rules). The admin
 and allow-list are chosen here.
 
+**Planted-UTxO rule.** Anyone can place a UTxO at the treasury address
+whose datum names an attacker as admin — the validator enforces whatever
+datum is on the spent UTxO, so such a UTxO could be `Close`d by the
+attacker. Builders therefore NEVER trust an address lookup on sight:
+`getTreasuryUtxo` decodes every candidate's datum (full decode, including
+the allow-list) and only returns a UTxO whose policy matches the
+locally-known deployment policy (admin, allow-list, all limits). Candidates
+that fail to decode or do not match are skipped. This is the operative
+defence; the on-chain NFT binding below is the follow-up that would make
+the planted UTxO unspendable even by hand-built transactions.
+
 ### Fund treasury (`fundTreasury`)
 
 Spend the treasury UTxO with `Deposit`, recreate it with the same datum and
-the added value. Anyone may fund.
+the added value. Anyone may fund. The continuation reproduces the input's
+full asset list (lovelace adjusted by the top-up); builders never emit a
+lovelace-only continuation, or any token dusted into the treasury would
+brick every later spend/fund/update (the validator requires identical
+non-ADA assets).
 
 ### Propose a spend (`proposeSpend`)
 
@@ -233,13 +253,28 @@ work (the admin can tighten policy mid-incident). Unpause reverses it.
    period accumulator, and cannot unpause unilaterally faster than the
    Settings `applyDelay` (the pause change itself goes through propose →
    apply).
+9. **No planted UTxO is ever operated on.** Builders only fund, spend,
+   update, or close a treasury UTxO whose decoded datum matches the
+   locally-known deployment policy. A UTxO at the treasury address with any
+   other datum is ignored.
+10. **The treasury address never gains a stake credential.** Every
+   continuation is an enterprise address; a Deposit/Spend/UpdatePolicy that
+   re-anchors the funds under a stake key fails.
+11. **Effects are bound to their treasury.** A `Spend` names the effect and
+   the treasury hash the effect is parameterised with; the validator
+   requires the hash to be its own.
 
 ## Threat model (what the policies do and don't cover)
 
 - **Covered:** rogue executor paying an unlisted address; overspend beyond
   caps; fee-griefing through an uncapped fee; spending while paused;
   forged/losing proposals; double-spend of the same proposal (the proposal
-  UTxO is consumed by `endProposal`); period-cap evasion via policy update.
+  UTxO is consumed by `endProposal`); period-cap evasion via policy update;
+  stake-credential re-anchoring of the continuation; effects bound to a
+  different treasury authorising a spend; dusting tokens into the treasury
+  to brick builder-driven operations (builders preserve the full asset
+  list); planted UTxOs at the treasury address (builders only operate on
+  datum-verified UTxOs).
 - **Not covered:** admin key compromise (the admin can close the treasury —
   same escape hatch as the library smart wallet; mitigate with a multisig
   admin in a future version); governance-token concentration (a holder with
@@ -247,10 +282,31 @@ work (the admin can tighten policy mid-incident). Unpause reverses it.
   designed, not a bug); oracle/price risk (v1 is ADA-only, no prices);
   front-running of `endProposal` (anyone can execute a won proposal — the
   spend is fully determined by the vote, so racing it changes nothing).
-- **Known limitation:** the treasury UTxO carries no identifying NFT, so a
-  malformed datum at creation locks funds until fixed by `UpdatePolicy`
-  (admin) — it can never be spent outside the rules. A future version can
-  add a one-shot NFT + mint policy (as the library smart wallet does).
+- **Known limitation (follow-up — one-shot treasury NFT):** the treasury
+  UTxO carries no identifying NFT, so a malformed datum at creation locks
+  funds until fixed by `UpdatePolicy` (admin) — it can never be spent
+  outside the rules — and a hand-built transaction (bypassing the builders)
+  could still spend a planted UTxO. The builder-side datum verification
+  closes the practical attack path; the on-chain binding below would close
+  it entirely. **Design (not yet implemented):** reuse the `gov_token`
+  one-shot mint code with parameters `(token_name = "treasury", utxo_ref =
+  <treasury creation seed>, supply = 1)` — no new validator needed, the
+  applied parameters give it a distinct policy id. Add `nft_policy` /
+  `nft_token_name` parameters to the `treasury` validator and require, in
+  `validate_deposit` / `validate_spend` / `validate_update_policy`, that
+  the spent input carries exactly 1 unit of the NFT and the continuation
+  carries it too (`validate_close` requires it on the input only).
+  `createTreasury` picks the seed UTxO, derives the NFT policy, parameter-
+  ises the treasury script with it, and mints the NFT into the treasury
+  output in the same transaction; the seed ref is recorded in the deployment
+  config (like `DaoDeployment.seedUtxo`) so later lookups derive the same
+  treasury address. Aiken tests: every fixture input/output gains the NFT;
+  negative tests for a missing NFT on the input and on the continuation,
+  and for the planted-UTxO close (attacker datum, no NFT → fail). E2E
+  changes: pick the NFT seed before `createTreasury` (a different UTxO
+  from the DAO seed) and assert the created UTxO carries the NFT. This was
+  deferred because the creation-flow refactor is only verifiable against a
+  live devnet, which was unavailable when the fixes were applied.
 
 ## Design decisions (ambiguous points, decided)
 

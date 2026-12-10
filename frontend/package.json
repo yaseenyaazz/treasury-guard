@@ -1,0 +1,36 @@
+{
+  "dependencies": {
+    "@contracts-library/meshjs": "0.2.0",
+    "@meshsdk/core": "2.0.1",
+    "@meshsdk/react": "2.0.0-beta.2",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "description": "TreasuryGuard dApp frontend \u2014 DAO-governed treasury on Cardano (Preprod)",
+  "devDependencies": {
+    "@testing-library/react": "^16.0.0",
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.0",
+    "jsdom": "^25.0.0",
+    "typescript": "^5.0.0",
+    "vite": "^6.0.0",
+    "vite-plugin-node-polyfills": "^0.28.0",
+    "vitest": "^2.0.0"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "name": "treasury-guard-frontend",
+  "private": true,
+  "scripts": {
+    "build": "tsc --noEmit && NODE_OPTIONS=--max-old-space-size=4096 vite build",
+    "dev": "NODE_OPTIONS=--max-old-space-size=4096 vite",
+    "postinstall": "node scripts/fix-libsodium.mjs",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "type": "module",
+  "version": "0.0.0"
+}
