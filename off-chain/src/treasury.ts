@@ -518,11 +518,12 @@ export class TreasuryContract {
    * treasury validator checks that same withdrawal. Adding a second one for
    * the same credential would duplicate the withdrawal in one transaction.
    *
-   * Ordering: when combined with `endProposalParts`, put these parts FIRST.
-   * Mesh keeps only the first `validity` part in a build, and the treasury's
-   * window — with its upper bound, which the on-chain bucket check needs —
-   * is the binding one. `endProposal` only needs `validFrom >= tallyEnd`,
-   * which the same window satisfies.
+   * Ordering: when combined with `endProposalParts`, put these parts FIRST
+   * and pass `includeValidity: false` to `endProposalParts`. MeshJS rejects
+   * a build holding two `validity` parts, so the combined transaction must
+   * carry exactly one: the treasury's window — with its upper bound, which
+   * the on-chain bucket check needs — is the binding one. `endProposal`
+   * only needs `validFrom >= tallyEnd`, which the same window satisfies.
    */
   spendParts(input: {
     treasuryUtxo: UTxO;

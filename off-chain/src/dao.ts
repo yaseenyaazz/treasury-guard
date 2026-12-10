@@ -30,6 +30,7 @@ import {
 import {
   type BuiltTx,
   type NetworkInput,
+  type PartEntry,
   type PlutusScript,
   resolveScriptHash,
   toMeshUtxo,
@@ -471,20 +472,41 @@ export class DaoGovernance {
    * executable winner). The winning effect runs as a withdraw-0 in the same
    * transaction; the caller appends further parts (e.g. the treasury spend)
    * to the returned parts before building.
+   *
+   * The library's parts carry their own `validity` (lower bound only).
+   * MeshJS rejects a build holding two validity parts, so when the caller
+   * supplies its own window — e.g. the treasury spend parts, whose window
+   * also carries the upper bound the on-chain period check needs — pass
+   * `includeValidity: false`. The supplied window must then satisfy
+   * `validFrom >= tallyEnd` itself.
    */
   endProposalParts(input: {
     proposalUtxo: UTxO;
     datum: ProposalDatum;
     validFrom: number;
     winnerEffect?: { script: PlutusScript };
+    includeValidity?: boolean;
   }) {
-    return endProposalParts({
+    const parts = endProposalParts({
       script: this.scripts.proposal,
       proposalUtxo: input.proposalUtxo,
       datum: input.datum,
       validFrom: input.validFrom,
       winnerEffect: input.winnerEffect,
     });
+    if (input.includeValidity === false) {
+      // Parts may nest (PartEntry is recursive), so strip at every depth.
+      // (`Array.isArray` does not narrow readonly arrays, so the kind
+      // check below uses `in` instead of relying on that narrowing.)
+      const stripValidity = (entries: readonly PartEntry[]): PartEntry[] =>
+        entries.flatMap((p): PartEntry[] => {
+          if (Array.isArray(p)) return [stripValidity(p)];
+          if (p === false || p === null || p === undefined) return [p];
+          return "kind" in p && p.kind === "validity" ? [] : [p];
+        });
+      return stripValidity(parts);
+    }
+    return parts;
   }
 
   /** Build a transaction from parts with this wallet as payer. */

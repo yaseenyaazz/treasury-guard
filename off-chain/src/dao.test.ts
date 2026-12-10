@@ -5,6 +5,7 @@ import { resolveScriptHash } from "@meshsdk/core";
 import {
   daoScriptsFor,
   daoSettingsValue,
+  DaoGovernance,
   DEVNET_THRESHOLDS,
   DEVNET_TIMINGS,
   type DaoDeployment,
@@ -86,5 +87,69 @@ describe("DAO off-chain", () => {
     expect(datum.startTime).toBe(1_700_000_000_000);
     expect(datum.status).toEqual({ kind: "Draft", cosigningStake: 0n });
     expect(datum.results).toEqual([]);
+  });
+
+  it("omits the validity part from endProposalParts when asked", () => {
+    // MeshJS rejects a build holding two validity parts, so the combined
+    // endProposal + treasury-spend transaction must carry exactly one —
+    // the treasury's. The wrapper drops the library's lower-bound-only
+    // validity on request; the default keeps it.
+    const scripts = daoScriptsFor(DEPLOYMENT, 0);
+    const dao = new DaoGovernance({
+      // Part derivation touches neither the provider nor the wallet.
+      provider: undefined as never,
+      wallet: undefined as never,
+      network: "preview",
+      networkId: 0,
+      scripts,
+      deployment: DEPLOYMENT,
+    });
+    const proposalUtxo = {
+      input: {
+        txHash: "00".repeat(32),
+        outputIndex: 0,
+      },
+      output: {
+        address: scripts.proposalAddress,
+        amount: [{ unit: "lovelace", quantity: "2000000" }],
+      },
+    };
+    const datum = proposalDatum(
+      DEPLOYMENT,
+      1_700_000_000_000,
+      { kind: "Tally", votes: [0n] },
+      ["00".repeat(28)],
+    );
+    const hasValidity = (parts: unknown): boolean => {
+      const walk = (v: unknown): boolean => {
+        if (Array.isArray(v)) return v.some(walk);
+        return (
+          typeof v === "object" &&
+          v !== null &&
+          "kind" in v &&
+          (v as { kind: unknown }).kind === "validity"
+        );
+      };
+      return walk(parts);
+    };
+    expect(
+      hasValidity(
+        dao.endProposalParts({
+          proposalUtxo,
+          datum,
+          validFrom: 1_700_000_000_000,
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      hasValidity(
+        dao.endProposalParts({
+          proposalUtxo,
+          datum,
+          validFrom: 1_700_000_000_000,
+          includeValidity: false,
+        }),
+      ),
+    ).toBe(false);
   });
 });

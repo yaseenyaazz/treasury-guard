@@ -456,9 +456,10 @@ const POLICY = (adminKeyHash: string, allowed: string[]): TreasuryPolicy => ({
       return { proposalUtxo: proposalUtxo!, tallyDatum, startTime };
     };
 
-    // Build the combined endProposal + treasury-spend transaction. The
-    // treasury parts go first: Mesh keeps only the first validity part, and
-    // the treasury's window (with its upper bound) is the binding one.
+    // Build the combined endProposal + treasury-spend transaction. MeshJS
+    // rejects a build with two validity parts, so the treasury window is
+    // the single one: endProposal's validity is omitted (it only carries a
+    // lower bound, and this window's validFrom is past tallyEnd anyway).
     const buildExecuteSpend = async (
       proposalUtxo: UTxO,
       tallyDatum: ProposalDatum,
@@ -496,6 +497,7 @@ const POLICY = (adminKeyHash: string, allowed: string[]): TreasuryPolicy => ({
           datum: tallyDatum,
           validFrom,
           winnerEffect: { script: effectScript },
+          includeValidity: false,
         }),
       ]);
     };
