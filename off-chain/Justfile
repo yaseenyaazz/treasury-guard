@@ -51,6 +51,13 @@ unpause: _install
 create token lovelace: _install
     npx tsx src/cli.ts create {{token}} {{lovelace}}
 
+# Deploy TreasuryGuard to Preprod (see ../DEPLOY.md). Needs a funded wallet:
+# MNEMONIC in .env.local, CARDANO_NETWORK=preprod in ../.env, and
+# DEPLOY_TO_PREPROD=1. Writes ../frontend/deployment.json. Koios public
+# Preprod is the default provider; DEMETER_API_KEY switches to Demeter.
+deploy-preprod: _install
+    npx tsx src/deploy-preprod.ts
+
 # Redeem the gift card produced by the create transaction <txhash>. Fails while
 # the protocol is paused.
 redeem txhash: _install

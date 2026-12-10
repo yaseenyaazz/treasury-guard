@@ -46,6 +46,13 @@ frontend:
     @echo '{{BOLD + CYAN}}▶ frontend · dev server · Vite{{NORMAL}}'
     @just -f frontend/Justfile dev
 
+# Deploy TreasuryGuard to Preprod (see DEPLOY.md). Runs the off-chain deploy
+# script: Settings, TGOV mint, DAO launch, treasury, demo effect. Needs a
+# funded wallet (MNEMONIC in off-chain/.env.local) and DEPLOY_TO_PREPROD=1.
+deploy-preprod:
+    @echo '{{BOLD + CYAN}}▶ deploy · TreasuryGuard to Preprod{{NORMAL}}'
+    @just -f off-chain/Justfile deploy-preprod
+
 # --- Devnet (Yaci DevKit) ---
 test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'

@@ -325,3 +325,18 @@ work (the admin can tighten policy mid-incident). Unpause reverses it.
   days-long phases.
 - **The example gift-card protocol is kept** alongside TreasuryGuard: its
   tests stay green as the scaffold's proven baseline.
+
+## Production deployment parameters (Preprod)
+
+Deployed by `off-chain/src/deploy-preprod.ts` (runbook: `DEPLOY.md`); the
+record lands in `frontend/deployment.json`. Values differ from the devnet
+test where a real deployment needs them:
+
+| Parameter | Devnet E2E | Preprod | Reason |
+|---|---|---|---|
+| DAO phase lengths | 10 s each | 1 day each | real governance needs time to vote |
+| DAO thresholds (create / cosign / accept / vote / execute) | 100k / 50k / 100k / 10k / 200k TGOV | same | 2,000,000 TGOV supply in both |
+| Settings apply delay (pause + DAO) | 0 | 10 min | a real delay, short enough to demo the pause flow |
+| Treasury fee cap | 10 ADA | 10 ADA | the E2E proved the real combined execute tx costs ~2.42 ADA; a 2 ADA cap rejects every spend |
+| Treasury fund | 10,000 ADA | 10,000 ADA | one faucet claim per address is 10,000 tADA; the deploy wallet needs ~10,100 tADA total |
+| Demo effect | 100 ADA to the voter | 100 ADA to the deployer | registers one effect so a first proposal lifecycle can run end-to-end immediately; the frontend registers a fresh effect per new proposal |

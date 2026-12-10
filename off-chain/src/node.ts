@@ -9,7 +9,7 @@ import {
   YaciProvider,
 } from "@meshsdk/core";
 
-import { GiftCardContract } from "./contract.js";
+import { GiftCardContract, type GiftCardProvider } from "./contract.js";
 import { chainTime, ProtocolSettings, type SettingsDeployment } from "./settings.js";
 
 // Node-only helpers: reading configuration from the environment, persisting the
@@ -235,10 +235,11 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * return 404 for a not-yet-included tx, so errors are retried. With `address`,
  * also wait until that address lists the tx's outputs: a public indexer can
  * serve a tx before its address index catches up, and the next command would
- * see a stale wallet.
+ * see a stale wallet. Takes any fetcher (Yaci, Blockfrost, Koios) — it only
+ * reads UTxOs, so the provider union is deliberately the wide one.
  */
 export async function waitForTx(
-  provider: ChainProvider,
+  provider: GiftCardProvider,
   txHash: string,
   address?: string,
   timeoutMs = 180_000,
