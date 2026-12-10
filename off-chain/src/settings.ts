@@ -264,18 +264,23 @@ export class ProtocolSettings {
   /**
    * Build the transaction that proposes `{ pause_protocol: paused }`, valid
    * from `now` (default: the chain's). Returns the built, UNSIGNED transaction
-   * and the earliest time (POSIX ms) it can be applied.
+   * and the earliest time (POSIX ms) it can be applied. `ttlMs` overrides the
+   * proposal's validity window (default `PROPOSE_TTL_MS`): a short window
+   * makes the pause apply sooner, which the devnet integration test uses to
+   * keep its pause cycle fast. It must still outlast block production plus
+   * submission on the target network.
    */
   async proposePaused(
     paused: boolean,
     now?: number,
+    ttlMs?: number,
   ): Promise<{ built: BuiltTx; applyAfter: number }> {
     const validFrom = now ?? (await chainTime(this.input.provider));
     const { utxo, datum } = await this.fetch();
     const timing = {
       validFrom,
       applyDelay: this.deployment.applyDelay,
-      ttlMs: PROPOSE_TTL_MS,
+      ttlMs: ttlMs ?? PROPOSE_TTL_MS,
     };
     const parts = proposeParts({
       ...timing,

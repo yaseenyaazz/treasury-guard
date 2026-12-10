@@ -1,0 +1,271 @@
+# TreasuryGuard — specification
+
+**One-liner:** a DAO treasury where every spend is enforced on-chain by
+spending policies — recipient allow-list, per-spend cap, per-period cap, fee
+cap — voted in by token holders, with an emergency pause.
+
+**Status:** v1, Dec 10 2026 (Cardano DevEx Hackathon). ContractsLibrary
+v0.2.0 (beta, unaudited) is reused, not forked, wherever a library predicate
+covers the check; the custom on-chain surface is three small validators
+(`treasury`, `treasury_effect`, `gov_token`).
+
+## Actors
+
+| Actor | Who | Powers |
+|---|---|---|
+| **Admin** | A verification key hash in the treasury datum | Update the spending policy, close (drain) the treasury, propose/apply Settings changes (pause) |
+| **Governance token holders** | Holders of the TGOV token, staked in DAO positions | Create proposals, cosign, vote, tally |
+| **Proposer** | Any sufficiently-staked position | Create a spend proposal naming one effect script |
+| **Executor** | Anyone | Run `endProposal` + the treasury spend once a proposal has won |
+| **Recipient** | An allow-listed address | Receives exactly the voted amount |
+| **Depositor** | Anyone | Add funds to the treasury (never gated by pause) |
+
+## Assets
+
+- **ADA** — the only asset that can leave the treasury in v1 (see § Invariants).
+- **TGOV** — the governance token. One-shot mint (see `gov_token`): a fixed
+  supply minted once at deployment to the deployer, who distributes it to
+  DAO members. It is the DAO's staked token.
+- **Settings NFT** — identifies the pause Settings instance (typed variant,
+  `ProtocolSettings { pause_protocol }`).
+- **DAO Settings NFT** — identifies the DAO's settings instance
+  (`DaoSettings`: thresholds, timings, sibling validator hashes).
+- **Proposal / vote / stake NFTs** — the library DAO's one-shot NFTs, minted
+  under the stake/proposal/vote validator hashes.
+
+## Validators
+
+### 1. `treasury` (custom, spend-only)
+
+Holds all treasury funds in a single UTxO at the script address.
+
+**Parameters** (compile-time, baked into the script hash):
+
+| Param | Meaning |
+|---|---|
+| `settings_policy` / `settings_token_name` | The pause Settings instance it reads (reference input) |
+| `proposal_policy` | The DAO proposal validator's hash (= proposal NFT policy) |
+
+**Datum** `TreasuryDatum`:
+
+| Field | Meaning |
+|---|---|
+| `admin` | Verification key hash that may update policy / close |
+| `allowed_recipients` | Full addresses that may receive payouts (non-empty) |
+| `per_spend_limit` | Lovelace; a spend's net outflow must stay strictly below it |
+| `period_interval` | Per-period cap bucket length, POSIX ms (> 0) |
+| `period_max_spend` | Lovelace cap per period (accumulator, `<=`) |
+| `fee_cap` | Max transaction fee, lovelace (> 0) |
+| `spent_this_period` | Lovelace spent so far in the current period |
+| `period_end` | POSIX ms end of the current period (`0` = none yet) |
+
+**Redeemer** `TreasuryRedeemer`:
+
+| Constructor | Rules |
+|---|---|
+| `Deposit` | Spend the treasury UTxO and recreate it with the **same datum** and value **⊇** the input's. Anyone may deposit. Pause does **not** block deposits: funds may always flow in, never out. |
+| `Spend { effect }` | See § Spend rules. |
+| `UpdatePolicy { new_datum }` | Admin signature required. Continuation carries `new_datum` with the **same value**; `spent_this_period` and `period_end` are **preserved** (a policy update can never reset the period accumulator); new parameters must be sane (`per_spend_limit > 0`, `period_interval > 0`, `period_max_spend >= 0`, `fee_cap > 0`, non-empty allow-list). `admin` itself may change (handover). |
+| `Close` | Admin signature required. No continuation needed: the admin drains the treasury. This is the admin escape hatch, mirroring the library smart wallet's `Close`. |
+
+**Spend rules** — all must hold:
+
+1. **Not paused.** The Settings UTxO (reference input, found by the settings
+   NFT) decodes to `ProtocolSettings { pause_protocol: False }`. A missing or
+   malformed Settings reference fails the spend.
+2. **DAO-approved.** `am_i_the_winner(proposal_policy, effect, tx)`:
+   exactly one proposal input is spent in this transaction, with redeemer
+   `EndProposal { winner: Some(effect) }`. The proposal validator itself has
+   already enforced, on that input, that the poll closed past its tally
+   deadline with a strict winner above the `execute` threshold. The treasury
+   independently re-checks the declaration.
+3. **Effect ran.** The transaction carries a reward withdrawal from the
+   `effect` script credential (the effect's own `withdraw` handler ran and
+   approved — see §2).
+4. **Recipient allow-list.** Every output whose payment credential differs
+   from the treasury's must pay an address in `allowed_recipients`
+   (`only_allowed_recipients`, library predicate). This covers the payout
+   **and any other output in the transaction, including the executor's change
+   output** — so the allow-list must include the change address of whoever
+   executes the spend (in practice: the admin/executor addresses). It also
+   rejects value leaving outside the outputs (governance proposals, treasury
+   donations, deposit-taking certificates).
+5. **Per-spend limit.** Net lovelace outflow at the treasury credential
+   (inputs − outputs) is strictly below `per_spend_limit`
+   (`lovelace_delta_below_bound`, library predicate).
+6. **Per-period limit.** Both validity bounds must be finite and lie in the
+   same fixed `[start, end)` period bucket (multiples of
+   `period_interval` on the POSIX-ms grid, library semantics). If the bucket
+   equals the stored `period_end`, `spent_this_period + tx_spend <=
+   period_max_spend`; if it is later, the accumulator rolls over
+   (`tx_spend <= period_max_spend`). A historical bucket is rejected. The
+   continuation datum records the new `period_end` and accumulator.
+7. **Fee cap.** `tx.fee <= fee_cap` (`fee_within_cap`, library predicate).
+8. **Treasury survives.** Exactly one output sits at the treasury address,
+   carrying the updated datum (only `spent_this_period` / `period_end`
+   change) and identical non-ADA assets. A spend must actually spend
+   (`tx_spend > 0`).
+9. **Parameter sanity.** `period_interval > 0`.
+
+### 2. `treasury_effect` (custom, publish + withdraw)
+
+One instance per spend proposal, parameterised by the exact action the poll
+authorises. It is the proposal's `results[0]` entry (the single vote option).
+
+**Parameters:** `proposal_policy`, `treasury` (script hash),
+`recipient` (full address), `amount` (lovelace).
+
+**`withdraw` rules** — all must hold:
+
+1. `am_i_the_winner(proposal_policy, own_hash, tx)` — this script is the
+   declared winner of exactly one poll closed in this transaction.
+2. The transaction spends an input at the `treasury` credential (the treasury
+   is actually being spent, not just any payment).
+3. The transaction pays `recipient` exactly `amount` lovelace in total
+   (summed across all outputs to that address).
+
+**`publish`:** always succeeds. Registration only enables the withdrawal;
+the `withdraw` handler does the real checks. (The stake credential must be
+registered before the `endProposal` transaction, or the ledger rejects the
+withdrawal.)
+
+### 3. `gov_token` (custom, mint-only)
+
+One-shot governance-token mint.
+
+**Parameters:** `token_name`, `utxo_ref` (seed UTxO), `supply`.
+
+**`mint` rule:** mints exactly `supply` tokens of `token_name` and only
+when the seed UTxO is spent in the same transaction. No burn path.
+
+### Library contracts reused (not re-implemented)
+
+| Library contract | Used for |
+|---|---|
+| **Settings** (`settings_typed`) | Pause flag. One instance holds `ProtocolSettings { pause_protocol }`; the treasury reads it as a reference input. Propose → apply with `applyDelay` (0 on devnet). |
+| **DAO** (`stake`, `proposal`, `vote`) | Governance: stake positions, proposal lifecycle (Draft → Voting → Tally → EndProposal), vote artifacts, tallying. A second, **untyped** Settings instance holds `DaoSettings` (thresholds, timings, sibling hashes). |
+| **Smart Wallet predicates** | `only_allowed_recipients`, `lovelace_delta_below_bound`, `fee_within_cap` (from `withdrawal_scripts/*_logic`), and `am_i_the_winner` / `winner` (DAO proposal helpers). The per-period accumulator re-implements the library's bucket semantics in the treasury datum because the library's stateful version reads the smart-wallet datum shape, which the treasury does not use. |
+| **Smart Wallet (full validator)** | Not deployed in v1: the custom treasury validator is the vault. The library wallet remains the reference for the policy semantics above. |
+
+## Transactions
+
+### Create treasury (off-chain `createTreasury`)
+
+A plain output at the treasury script address carrying the initial
+`TreasuryDatum` (`spent_this_period = 0`, `period_end = 0`) and the initial
+funds. No script runs at creation: **datum sanity is enforced off-chain by
+the builder and on-chain at the first spend** (a malformed datum fails
+closed — funds lock, they are never spendable outside the rules). The admin
+and allow-list are chosen here.
+
+### Fund treasury (`fundTreasury`)
+
+Spend the treasury UTxO with `Deposit`, recreate it with the same datum and
+the added value. Anyone may fund.
+
+### Propose a spend (`proposeSpend`)
+
+Library DAO flow: stake a position (TGOV) → `createProposal` with
+`results = [effect_hash]`, where the effect instance is parameterised by
+`(recipient, amount)` for this spend. The proposal's `start_time` anchors to
+the create transaction's validity upper bound; draft/voting/tally lengths
+come from `DaoSettings`.
+
+### Vote (`voteSpend`)
+
+Stake-weighted vote for option 0 (the single effect). The voter's stake is
+locked until `voting_end`.
+
+### Tally (`tallySpend`)
+
+After `voting_end`, `endVotingStage` moves the proposal to `Tally`, then
+`tally` consumes the vote artifacts and folds stakes into `votes`.
+
+### Execute an approved spend (`executeSpend`)
+
+One atomic transaction: `endProposal { winner: Some(effect) }` (spends the
+proposal UTxO, invokes the effect as withdraw-0) **plus** the treasury
+`Spend { effect }` (spends the treasury UTxO, pays `recipient` exactly
+`amount`, recreates the treasury with the advanced period accumulator).
+The effect's stake credential must have been registered beforehand
+(`registerEffect`). The treasury parts go **first** in the build: Mesh keeps
+only the first `validity` part, and the treasury's window — with its upper
+bound, which the on-chain period-bucket check needs — is the binding one;
+`endProposal` only needs `validFrom >= tally_end`, which the same window
+satisfies. The treasury parts do not add a second withdrawal: the one
+`endProposalParts` adds is the withdrawal both validators check.
+
+### Blocked spend (negative path)
+
+Any spend that violates § Spend rules fails script evaluation: unlisted
+recipient, amount at/above the per-spend limit, period cap exceeded, fee
+above the cap, paused protocol, no winning proposal, or a losing/forged
+effect. The transaction is rejected before submission (local evaluation) or
+by the ledger; no funds move.
+
+### Emergency pause (`pause` / `unpause`)
+
+The existing Settings flow: `proposePaused(true)` → wait `applyDelay` →
+`apply()`. While paused, `Spend` fails; `Deposit` and `UpdatePolicy` still
+work (the admin can tighten policy mid-incident). Unpause reverses it.
+
+## Invariants
+
+1. **No spend without a won poll.** Every treasury outflow passes through a
+   proposal that reached `Tally` with a strict winner above the `execute`
+   threshold naming the effect that authorises the exact recipient + amount.
+2. **No spend while paused.** `pause_protocol = True` blocks every `Spend`.
+3. **Policies are cumulative.** A spend must satisfy the allow-list AND the
+   per-spend cap AND the per-period cap AND the fee cap simultaneously.
+4. **The treasury always survives a spend.** Exactly one continuation UTxO
+   remains at the treasury address with the updated datum; non-ADA assets
+   never leave except via admin `Close`.
+5. **The period accumulator never resets except by time.** `UpdatePolicy`
+   preserves `spent_this_period` / `period_end`; only a rollover to a later
+   period bucket restarts it.
+6. **ADA-only payouts in v1.** Non-ADA assets locked in the treasury can
+   only leave via admin `Close`. (A future version can add an asset
+   allow-list; the allow-list predicate already covers all outputs.)
+7. **No silent skips.** Every rule failure fails the whole transaction;
+   there is no partial execution.
+8. **Admin is trusted, but bounded.** The admin can update policy and close
+   the treasury, but cannot spend without a won poll, cannot reset the
+   period accumulator, and cannot unpause unilaterally faster than the
+   Settings `applyDelay` (the pause change itself goes through propose →
+   apply).
+
+## Threat model (what the policies do and don't cover)
+
+- **Covered:** rogue executor paying an unlisted address; overspend beyond
+  caps; fee-griefing through an uncapped fee; spending while paused;
+  forged/losing proposals; double-spend of the same proposal (the proposal
+  UTxO is consumed by `endProposal`); period-cap evasion via policy update.
+- **Not covered:** admin key compromise (the admin can close the treasury —
+  same escape hatch as the library smart wallet; mitigate with a multisig
+  admin in a future version); governance-token concentration (a holder with
+  > execute threshold can pass any spend — that is DAO governance working as
+  designed, not a bug); oracle/price risk (v1 is ADA-only, no prices);
+  front-running of `endProposal` (anyone can execute a won proposal — the
+  spend is fully determined by the vote, so racing it changes nothing).
+- **Known limitation:** the treasury UTxO carries no identifying NFT, so a
+  malformed datum at creation locks funds until fixed by `UpdatePolicy`
+  (admin) — it can never be spent outside the rules. A future version can
+  add a one-shot NFT + mint policy (as the library smart wallet does).
+
+## Design decisions (ambiguous points, decided)
+
+- **Spend is atomic with `endProposal`.** The alternative (spend in a later
+  transaction referencing a closed proposal) would need the treasury to
+  trust a spent proposal's history; atomicity keeps the approval evidence
+  in the same transaction as the spend.
+- **One effect instance per spend.** The proposal's `results` carry one
+  option; the effect's parameters pin the exact recipient + amount, so the
+  vote is a vote on a concrete payment, not on a blank cheque.
+- **Two Settings instances.** The pause flag and the DAO parameters live in
+  separate instances because their `current` values have different shapes
+  (`ProtocolSettings` vs `DaoSettings`) and different authorities.
+- **Devnet timings are short** (draft/voting/tally 10 s each) so the
+  end-to-end test runs in ~1 minute; production deployments should use
+  days-long phases.
+- **The example gift-card protocol is kept** alongside TreasuryGuard: its
+  tests stay green as the scaffold's proven baseline.
