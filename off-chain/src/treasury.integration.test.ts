@@ -126,7 +126,12 @@ const POLICY = (adminKeyHash: string, allowed: string[]): TreasuryPolicy => ({
   perSpendLimit: 500_000_000n,
   periodIntervalMs: 86_400_000,
   periodMaxSpend: 1_000_000_000n,
-  feeCap: 2_000_000n,
+  // Raised from 2 ADA for the Dec 10 E2E run: the combined endProposal +
+  // treasury-spend tx's fee looked to exceed 2 ADA (a ~2.42 ADA figure in
+  // the failed evaluation's context), which would reject every spend.
+  // The cap must clear the real execute-tx fee with margin; confirm the
+  // run goes green before treating the number as settled.
+  feeCap: 10_000_000n,
 });
 
 (canRun ? describe : describe.skip)("TreasuryGuard on a Yaci devnet", () => {
