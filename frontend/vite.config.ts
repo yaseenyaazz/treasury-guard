@@ -101,6 +101,33 @@ export default defineConfig({
   ],
   server: {
     port: 5173,
+    // Koios CORS workaround (dashboard 0 ADA, Dec 2026): Koios's public
+    // tier does not send `Access-Control-Allow-Origin` on the POST
+    // response, so the browser blocks direct calls to
+    // `https://preprod.koios.rest/api/v1/*` (CORS). The dev server proxies
+    // `/koios/*` to Koios server-side, where there is no CORS. The browser
+    // calls the same-origin `/koios` path (see `createProvider` in
+    // `src/config.ts`). This is dev-only: a production build has no dev
+    // server, so prod falls back to the direct Koios URL (or a Demeter key).
+    proxy: {
+      "/koios": {
+        target: "https://preprod.koios.rest/api/v1",
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/koios/, ""),
+        configure: (proxy) => {
+          proxy.on("proxyReq", (proxyReq) => {
+            // MeshJS's KoiosProvider always sends
+            // `Authorization: Bearer <token>` when given a URL base; with
+            // no token that becomes the literal "Bearer undefined", which
+            // Koios rejects with 403. Strip it so the proxied request is
+            // an anonymous public-tier call.
+            if (proxyReq.getHeader("authorization") === "Bearer undefined") {
+              proxyReq.removeHeader("authorization");
+            }
+          });
+        },
+      },
+    },
   },
   build: {
     // es2022 is required for top-level await: the nested

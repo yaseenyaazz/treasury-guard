@@ -121,6 +121,15 @@ export function createProvider(config: AppConfig): GiftCardProvider {
   if (config.providerKind === "demeter") {
     return new BlockfrostProvider(demeterUrl(config.demeterApiKey));
   }
+  // In dev, route Koios through the Vite dev-server proxy (`/koios`, see
+  // `vite.config.ts`): Koios's public tier does not send
+  // `Access-Control-Allow-Origin` on the POST response, so the browser
+  // blocks direct calls (CORS) and every chain read returns empty. The
+  // proxy is same-origin, so no CORS. In prod (no dev server) use the
+  // direct Koios URL.
+  if (import.meta.env.DEV && typeof window !== "undefined") {
+    return new KoiosProvider(`${window.location.origin}/koios`);
+  }
   // No key → public tier. The constructor only adds the auth header when a
   // string token is passed, so `undefined` here means "no key".
   return new KoiosProvider("preprod", config.koiosToken || (undefined as unknown as string));
