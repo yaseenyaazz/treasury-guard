@@ -6,11 +6,19 @@ import type { GiftCardProvider } from "../../../off-chain/src/contract.ts";
 import type { Contracts } from "../contracts.ts";
 import { formatTime, lovelaceToAda, shortAddress, shortHash, signAndSubmit } from "../chain.ts";
 import { usePauseState, useTreasury, useTxRun } from "../hooks.ts";
-import { Banner, Card, Field, Stat, TxStatus } from "../components/ui.tsx";
+import { Banner, Card, CopyButton, Field, ProgressBar, Stat, TxStatus } from "../components/ui.tsx";
 
 function adaToLovelace(ada: string): bigint {
   const [whole, frac = ""] = ada.trim().split(".");
   return BigInt(whole || "0") * 1_000_000n + BigInt((frac + "000000").slice(0, 6) || "0");
+}
+
+/** "9900" → "9,900" — lovelaceToAda already appends " ADA". */
+function prettyAda(lovelace: bigint): string {
+  const [amount] = lovelaceToAda(lovelace).split(" ");
+  const [whole, frac] = amount.split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return frac ? `${grouped}.${frac}` : grouped;
 }
 
 export default function Dashboard({
@@ -146,11 +154,33 @@ export default function Dashboard({
         </Banner>
       ) : null}
 
+      {treasury.data ? (
+        <section className="hero">
+          <div className="hero-top">
+            <div>
+              <div className="hero-label">Treasury balance</div>
+              <div className="hero-value">
+                {prettyAda(treasury.data.balanceLovelace)}
+                <span className="hero-unit">ADA</span>
+              </div>
+              <div className="hero-sub">
+                <code>{shortAddress(contracts.treasuryAddress)}</code>
+                <CopyButton text={contracts.treasuryAddress} label="Copy treasury address" />
+              </div>
+            </div>
+            <span className={`chip ${paused ? "chip-paused" : "chip-live"}`}>
+              {paused ? "Paused" : "Live on Preprod"}
+            </span>
+          </div>
+          {datum ? <ProgressBar spent={datum.spentThisPeriod} cap={datum.periodMaxSpend} /> : null}
+        </section>
+      ) : null}
+
       <div className="grid">
-        <Stat label="Treasury balance" value={treasury.data ? lovelaceToAda(treasury.data.balanceLovelace) : "—"} sub={contracts.treasuryAddress} />
         <Stat label="Per-spend limit" value={datum ? lovelaceToAda(datum.perSpendLimit) : "—"} sub="a spend's net outflow must stay strictly below this" />
-        <Stat label="Period cap" value={datum ? lovelaceToAda(datum.periodMaxSpend) : "—"} sub={datum ? `spent ${lovelaceToAda(datum.spentThisPeriod)} this period` : "—"} />
-        <Stat label="Fee cap" value={datum ? lovelaceToAda(datum.feeCap) : "—"} sub={datum && datum.periodEnd > 0 ? `period ends ${formatTime(datum.periodEnd)}` : "no period started yet"} />
+        <Stat label="Period cap" value={datum ? lovelaceToAda(datum.periodMaxSpend) : "—"} sub={datum ? `period ends ${formatTime(datum.periodEnd)}` : "—"} />
+        <Stat label="Spent this period" value={datum ? lovelaceToAda(datum.spentThisPeriod) : "—"} sub="resets when the period ends" />
+        <Stat label="Fee cap" value={datum ? lovelaceToAda(datum.feeCap) : "—"} sub="the combined execute tx must fit under this" />
       </div>
 
       <Card title="Spending policy">

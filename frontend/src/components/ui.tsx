@@ -1,8 +1,54 @@
+import { useState } from "react";
 import type { ReactNode } from "react";
 import type { TxRun } from "../hooks.ts";
-import { shortHash } from "../chain.ts";
+import { lovelaceToAda, shortHash } from "../chain.ts";
 
 /** Shared presentational pieces: cards, buttons, status banners. */
+
+export function CopyButton({ text, label }: { text: string; label?: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const el = document.createElement("textarea");
+        el.value = text;
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand("copy");
+        document.body.removeChild(el);
+      }
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard unavailable (e.g. insecure context) — leave the address
+      // visible so the user can copy it by hand.
+    }
+  };
+  return (
+    <button type="button" className="copy-btn" onClick={copy} title={label ?? "Copy to clipboard"}>
+      {copied ? "Copied" : "Copy"}
+    </button>
+  );
+}
+
+export function ProgressBar({ spent, cap }: { spent: bigint; cap: bigint }) {
+  const pct = cap > 0n ? Number((spent * 100n) / cap) : 0;
+  return (
+    <div className="progress">
+      <div className="progress-track">
+        <div className="progress-fill" style={{ width: `${Math.min(100, pct)}%` }} />
+      </div>
+      <div className="progress-labels">
+        <span>
+          {lovelaceToAda(spent)} spent this period
+        </span>
+        <span>Daily cap {lovelaceToAda(cap)}</span>
+      </div>
+    </div>
+  );
+}
 
 export function Card({ title, children }: { title?: string; children: ReactNode }) {
   return (
