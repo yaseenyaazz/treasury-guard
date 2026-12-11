@@ -330,6 +330,17 @@ export type TreasuryContractInput = {
   settings: SettingsRef;
   /** The DAO proposal validator's hash (= proposal NFT policy). */
   proposalPolicy: string;
+  /**
+   * Optional override for the treasury address (the deployed address from
+   * the deployment record, e.g. `VITE_TREASURY_ADDRESS`). When set,
+   * `getScripts()` returns it instead of the derived address. The deploy
+   * creates the treasury at an enterprise address (no stake credential),
+   * but the browser bundle can derive a base address (with a stake
+   * credential) for the same script, which makes the dashboard read an
+   * empty address and report 0 ADA. The override is a verified fact from
+   * the deployment record, so it wins; a mismatch is warned about once.
+   */
+  treasuryAddress?: string;
 };
 
 export class TreasuryContract {
@@ -342,6 +353,8 @@ export class TreasuryContract {
   private readonly treasuryCompiledCode: string;
   private readonly effectCompiledCode: string;
   private readonly govTokenCompiledCode: string;
+  private readonly treasuryAddressOverride?: string;
+  private warnedAddressMismatch = false;
   /** The policy this instance created (if any): `getTreasuryUtxo` verifies
    * candidate UTxOs against it when the caller passes no policy. */
   private knownPolicy?: TreasuryPolicy;
@@ -351,6 +364,7 @@ export class TreasuryContract {
     this.wallet = input.wallet;
     this.settings = input.settings;
     this.proposalPolicy = input.proposalPolicy;
+    this.treasuryAddressOverride = input.treasuryAddress?.trim() || undefined;
     this.networkId = input.network === "mainnet" ? 1 : 0;
     this.builder = new TxBuilder({ network: input.network, provider: input.provider });
     if (bundledBlueprint === null) {
@@ -400,10 +414,28 @@ export class TreasuryContract {
   getScripts(): TreasuryScripts {
     const treasuryScript = this.treasuryCbor();
     const treasuryHash = resolveScriptHash(treasuryScript, LANGUAGE_VERSION);
-    const treasuryAddress = this.builder.scriptAddress({
+    const derivedAddress = this.builder.scriptAddress({
       code: treasuryScript,
       version: LANGUAGE_VERSION,
     });
+    // The deployed address is a fact from the deployment record. When the
+    // caller configured one, trust it: the browser bundle can derive a
+    // base address (with a stake credential) for the same script while the
+    // deploy created an enterprise address (no stake), which makes the
+    // dashboard read an empty address and report 0 ADA. Warn once so the
+    // mismatch stays visible instead of failing silently.
+    const treasuryAddress =
+      this.treasuryAddressOverride ?? derivedAddress;
+    if (
+      this.treasuryAddressOverride &&
+      this.treasuryAddressOverride !== derivedAddress &&
+      !this.warnedAddressMismatch
+    ) {
+      this.warnedAddressMismatch = true;
+      console.warn(
+        `[treasury] configured treasury address ${this.treasuryAddressOverride} differs from derived ${derivedAddress}; using the configured address.`,
+      );
+    }
     return { treasuryScript, treasuryAddress, treasuryHash };
   }
 

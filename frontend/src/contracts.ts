@@ -48,6 +48,12 @@ export function buildContracts(
     wallet,
     settings: settings.ref,
     proposalPolicy: scripts.proposalHash,
+    // The deployed treasury address from .env. The deploy created the
+    // treasury at an enterprise address, but the browser bundle can derive
+    // a base address (with a stake credential) for the same script, which
+    // makes the dashboard read an empty address and report 0 ADA. The
+    // configured address is the verified deployed address, so it wins.
+    treasuryAddress: config.treasuryAddressHint || undefined,
   });
   const dao = new DaoGovernance({
     provider,
