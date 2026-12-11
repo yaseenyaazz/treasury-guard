@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
 
 import App from "./App.tsx";
 import { loadConfig } from "./config.ts";
@@ -13,18 +13,75 @@ vi.mock("@meshsdk/react", () => ({
   useWallet: () => ({ wallet: undefined, connected: false, address: "" }),
 }));
 
+// The app reads the real frontend/.env at render time, and that file now
+// holds the live Preprod deployment — so a mount test must pin the env it
+// means instead of trusting whatever is on disk.
+const DEPLOYMENT_ENV_KEYS = [
+  "VITE_SETTINGS_DEPLOYMENT",
+  "VITE_DAO_DEPLOYMENT",
+  "VITE_GOV_TOKEN_UNIT",
+  "VITE_TREASURY_ADDRESS",
+];
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+function stubUnconfigured() {
+  for (const key of DEPLOYMENT_ENV_KEYS) vi.stubEnv(key, "");
+}
+
+function stubConfigured() {
+  vi.stubEnv(
+    "VITE_SETTINGS_DEPLOYMENT",
+    JSON.stringify({
+      seedUtxo: { txHash: "ab".repeat(32), outputIndex: 0 },
+      authKeyHash: "cd".repeat(28),
+      applyDelay: 0,
+    }),
+  );
+  vi.stubEnv(
+    "VITE_DAO_DEPLOYMENT",
+    JSON.stringify({
+      seedUtxo: { txHash: "ab".repeat(32), outputIndex: 1 },
+      authKeyHash: "cd".repeat(28),
+      applyDelay: 0,
+      stakeTokenPolicy: "ef".repeat(28),
+      stakeTokenName: "54474f56",
+      thresholds: { create: 100000, cosign: 50000, accept: 100000, vote: 10000, execute: 200000 },
+      timings: { draftLength: 86400000, votingLength: 86400000, tallyLength: 86400000 },
+    }),
+  );
+  vi.stubEnv("VITE_GOV_TOKEN_UNIT", `${"ef".repeat(28)}54474f56`);
+  vi.stubEnv("VITE_TREASURY_ADDRESS", "addr_test1qfixture");
+}
+
 describe("TreasuryGuard frontend", () => {
   it("mounts and shows the unconfigured state when no deployment is set", () => {
-    render(<App />);
-    expect(screen.getByText("TreasuryGuard")).toBeTruthy();
+    stubUnconfigured();
+    // Scope queries to this render: the test runner does not unmount
+    // between tests, so document-wide queries would see both renders.
+    const { container } = render(<App />);
+    const view = within(container);
+    expect(view.getByText("TreasuryGuard")).toBeTruthy();
     // The banner text is split across nested elements, so match on the
     // rendered text content rather than a single text node.
-    expect(document.body.textContent).toMatch(/Deployment not configured/);
-    expect(screen.getByText("Dashboard")).toBeTruthy();
-    expect(screen.getByText("Proposals")).toBeTruthy();
-    expect(screen.getByText("Execute")).toBeTruthy();
-    expect(screen.getByText("Payroll")).toBeTruthy();
-    expect(screen.getByText("Connect wallet")).toBeTruthy();
+    expect(container.textContent).toMatch(/Deployment not configured/);
+    expect(view.getByText("Dashboard")).toBeTruthy();
+    expect(view.getByText("Proposals")).toBeTruthy();
+    expect(view.getByText("Execute")).toBeTruthy();
+    expect(view.getByText("Payroll")).toBeTruthy();
+    expect(view.getByText("Connect wallet")).toBeTruthy();
+  });
+
+  it("mounts without the unconfigured banner when a deployment is set", () => {
+    stubConfigured();
+    const { container } = render(<App />);
+    const view = within(container);
+    expect(view.getAllByText("TreasuryGuard").length).toBeGreaterThan(0);
+    expect(container.textContent).not.toMatch(/Deployment not configured/);
+    expect(view.getByText("Dashboard")).toBeTruthy();
+    expect(view.getByText("Connect wallet")).toBeTruthy();
   });
 
   it("config parsing: empty env means no deployment, with reasons", () => {
