@@ -51,7 +51,7 @@ Deploy with `just deploy-preprod` — it writes the full record to
 Production policy: per-spend limit 500 ADA, period cap 1,000 ADA/day,
 fee cap 10 ADA (the devnet E2E proved the real execute tx costs ~2.42 ADA,
 so a 2 ADA cap would brick the treasury), DAO phases 1 day each, Settings
-apply delay 10 minutes. Treasury funded with 10,000 tADA; TGOV supply
+apply delay 10 minutes. Treasury funded with 9,900 tADA; TGOV supply
 2,000,000.
 
 ## Architecture

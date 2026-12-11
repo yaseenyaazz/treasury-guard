@@ -338,5 +338,5 @@ test where a real deployment needs them:
 | DAO thresholds (create / cosign / accept / vote / execute) | 100k / 50k / 100k / 10k / 200k TGOV | same | 2,000,000 TGOV supply in both |
 | Settings apply delay (pause + DAO) | 0 | 10 min | a real delay, short enough to demo the pause flow |
 | Treasury fee cap | 10 ADA | 10 ADA | the E2E proved the real combined execute tx costs ~2.42 ADA; a 2 ADA cap rejects every spend |
-| Treasury fund | 10,000 ADA | 10,000 ADA | one faucet claim per address is 10,000 tADA; the deploy wallet needs ~10,100 tADA total |
+| Treasury fund | 9,900 ADA | 9,900 ADA | one faucet claim per address is 10,000 tADA; the deploy wallet needs ~10,000 tADA total |
 | Demo effect | 100 ADA to the voter | 100 ADA to the deployer | registers one effect so a first proposal lifecycle can run end-to-end immediately; the frontend registers a fresh effect per new proposal |

@@ -102,14 +102,17 @@ const APPLY_DELAY_MS = 600_000;
 const GOV_TOKEN_NAME = "TGOV";
 const GOV_TOKEN_NAME_HEX = "54474f56";
 const GOV_SUPPLY = 2_000_000n;
-/** Initial treasury funding. */
-const TREASURY_FUND = 10_000_000_000n; // 10,000 ADA
+/** Initial treasury funding. 9,900 ADA, not 10,000: one faucet claim is
+ * 10,000.2 tADA, and the five deployment transactions need ~100 ADA of
+ * fees + min-UTxO buffer. The demo still works the same (100 ADA effect,
+ * 500 ADA per-spend limit, 1,000 ADA/day cap). */
+const TREASURY_FUND = 9_900_000_000n; // 9,900 ADA
 /** Demo effect: a 100 ADA payout to the deployer, registered so a first
  * proposal lifecycle can run end-to-end immediately. Effects are per-spend;
  * the frontend registers a fresh effect for each new proposal. */
 const DEMO_EFFECT_AMOUNT = 100_000_000n; // 100 ADA
 /** Minimum deploy-wallet balance: treasury fund + fees + min-UTxO buffer. */
-const MIN_BALANCE = 10_100_000_000n; // 10,100 ADA
+const MIN_BALANCE = 10_000_000_000n; // 10,000 ADA
 
 /** The production spending policy. feeCap is 10 ADA, not 2: the devnet E2E
  * proved the real combined endProposal + treasury-spend transaction costs

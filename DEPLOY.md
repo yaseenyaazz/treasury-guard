@@ -30,16 +30,15 @@ You also need:
 The Preprod faucet gives **10,000 tADA per request, one request per address
 per 24 hours**: https://faucet.preprod.world.dev.cardano.org
 
-The deployment needs **at least ~10,100 tADA** in the deploy wallet (10,000
-ADA treasury fund + fees + min-UTxO buffer), so one claim is not quite
-enough. Do this:
+The deployment needs **at least ~10,000 tADA** in the deploy wallet (9,900
+ADA treasury fund + fees + min-UTxO buffer), so one 10,000 tADA claim
+covers it. Do this:
 
 1. Get your deploy wallet's receiving address (Eternl → Receive, Preprod
    network — it starts `addr_test1…`).
-2. Claim 10,000 tADA to it — paste the address on the faucet page, or:
-   ```bash
-   curl -X POST "https://faucet.preprod.world.dev.cardano.org/send-money/<addr_test1...>?api_key=ooseiteiquo7Wie9oochooyiequi4ooc"
-   ```
+2. Claim 10,000 tADA to it — paste the address on the faucet page
+   (the form needs the "I'm not a robot" check; leave the api key field
+   blank).
 3. Claim a second 10,000 tADA to a **different** address (another wallet, or
    a second address in the same wallet), then send **at least 1,000 tADA**
    of it to the deploy address. Two claims ≈ 20,000 tADA total leaves room
@@ -90,7 +89,7 @@ and asks you to type `DEPLOY` to continue. Then it runs, in order:
 | 1 | Launch pause Settings | Mints the Settings NFT, `pause_protocol = false`, apply delay 10 min |
 | 2 | Mint TGOV | One-shot mint of 2,000,000 TGOV to the deployer |
 | 3 | Launch DAO Settings | DAO instance (1-day draft/voting/tally phases) |
-| 4 | Create treasury | 10,000 ADA at the treasury script address, production policy |
+| 4 | Create treasury | 9,900 ADA at the treasury script address, production policy |
 | 5 | Register demo effect | 100 ADA payout effect to the deployer, so a first proposal lifecycle can run end-to-end immediately |
 
 Expected output: a `tx:` line per step, then `✓ TreasuryGuard deployed to
@@ -132,7 +131,7 @@ cat frontend/deployment.json
 
 # 2. The treasury UTxO is on chain (paste the treasury address):
 #    https://preprod.cardanoscan.io/address/<treasury-address>
-#    Expect: one UTxO, 10,000 ADA, inline datum.
+#    Expect: one UTxO, 9,900 ADA, inline datum.
 
 # 3. The gov token exists (paste the unit):
 #    https://preprod.cardanoscan.io/token/<gov-token-unit>
@@ -161,7 +160,7 @@ just frontend            # http://localhost:5173 — the app should show the
                          # deployment as configured, not "not configured"
 ```
 
-Click through: Dashboard (treasury balance 10,000 ADA), Proposals (the
+Click through: Dashboard (treasury balance 9,900 ADA), Proposals (the
 guided lifecycle), Emergency pause. The deployer holds all 2,000,000 TGOV,
 so the deployer alone can stake, propose, vote, and execute the demo spend.
 
@@ -181,7 +180,7 @@ so the deployer alone can stake, propose, vote, and execute the demo spend.
 
 - `MNEMONIC is not set` / `DEPLOY_TO_PREPROD is not 1` — the script refuses
   on purpose. Fill in `off-chain/.env.local` (step 2).
-- `Deploy wallet holds X — need at least 10,100 ADA` — top up from the
+- `Deploy wallet holds X — need at least 10,000 ADA` — top up from the
   faucet (step 1) and wait for confirmation.
 - `tx ... was not confirmed in time` — the indexer is lagging, not
   necessarily failed. Check the tx hash on Cardanoscan; if it is on chain,
