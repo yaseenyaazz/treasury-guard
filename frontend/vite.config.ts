@@ -46,6 +46,21 @@ function shimResolver(): Plugin {
       import.meta.url,
     ),
   );
+  // Version trap (white screen, Dec 2026): the libsodium-wrappers-sumo
+  // copy nested under @meshsdk/react is 0.7.16, while the top-level copy
+  // is 0.8.4. The 0.7.16 ESM wrapper does `e.ready.then(...)` with no
+  // shape check and expects `e` to be the 0.7.16 instantiated Module
+  // object (which carries `.ready`). The 0.8.4 file exports the raw
+  // Emscripten factory function instead — it has no `.ready`. Resolve
+  // the relative import from the nested 0.7.16 wrapper to the nested
+  // 0.7.16 `libsodium-sumo` file, and from every other wrapper to the
+  // top-level 0.8.4 file.
+  const libsodiumSumoNested = fileURLToPath(
+    new URL(
+      "./node_modules/@meshsdk/react/node_modules/libsodium-sumo/dist/modules-sumo-esm/libsodium-sumo.mjs",
+      import.meta.url,
+    ),
+  );
   return {
     name: "treasury-guard:shim-resolver",
     enforce: "pre",
@@ -54,7 +69,20 @@ function shimResolver(): Plugin {
         id === "./libsodium-sumo.mjs" &&
         importer?.includes("libsodium-wrappers-sumo")
       ) {
-        return libsodiumSumo;
+        return importer.includes("@meshsdk/react/node_modules")
+          ? libsodiumSumoNested
+          : libsodiumSumo;
+      }
+      // The `resolve.alias` entry for `./libsodium-sumo.mjs` below
+      // pre-resolves the import to the top-level 0.8.4 file before this
+      // hook runs, so the nested 0.7.16 wrapper arrives here with the
+      // absolute top-level path as `id`. Redirect it to the nested
+      // 0.7.16 file (see the version-trap comment above).
+      if (
+        id === libsodiumSumo &&
+        importer?.includes("@meshsdk/react/node_modules/libsodium-wrappers-sumo")
+      ) {
+        return libsodiumSumoNested;
       }
       return shims[id] ?? null;
     },
@@ -73,6 +101,22 @@ export default defineConfig({
   ],
   server: {
     port: 5173,
+  },
+  build: {
+    // es2022 is required for top-level await: the nested
+    // libsodium-wrappers-sumo 0.7.16 (under @meshsdk/react) resolves its
+    // `./libsodium-sumo.mjs` import to the 0.7.16 `libsodium-sumo` file,
+    // which uses top-level `await import('url')` / `await import('path')`
+    // in its Node.js ESM polyfill. The default es2020 target makes the
+    // esbuild transpile step reject that file. es2022 is supported by
+    // every current browser (Chrome 89+, Firefox 89+, Safari 15+).
+    target: "es2022",
+  },
+  optimizeDeps: {
+    // The dev server's dependency optimizer runs its own esbuild pass
+    // and does not inherit `build.target`; without this it rejects the
+    // same 0.7.16 file's top-level await on startup.
+    esbuildOptions: { target: "es2022" },
   },
   resolve: {
     alias: [
