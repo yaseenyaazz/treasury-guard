@@ -54,6 +54,19 @@ export const PROPOSE_TTL_MS = 180_000;
  * local clock can while the next block is pending.
  */
 export async function chainTime(fetcher: IFetcher): Promise<number> {
+  // Koios does not serve `blocks/latest` (404) — its tip endpoint carries
+  // `block_time` instead. Try the tip first (Koios), then fall back to
+  // `blocks/latest` (Blockfrost-style providers). Without this the frontend
+  // proposal flow fails on Koios with a 404.
+  try {
+    const tip = (await fetcher.get("tip")) as unknown;
+    const first = Array.isArray(tip) ? tip[0] : tip;
+    if (first && typeof (first as { block_time?: unknown }).block_time === "number") {
+      return (first as { block_time: number }).block_time * 1000;
+    }
+  } catch {
+    // Not a Koios provider (or no tip) — fall through to blocks/latest.
+  }
   const block = await fetcher.get("blocks/latest");
   return Number(block.time) * 1000;
 }
