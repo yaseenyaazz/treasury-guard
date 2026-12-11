@@ -26,27 +26,27 @@ Deploy with `just deploy-preprod` — it writes the full record to
 [`frontend/deployment.json`](frontend/deployment.json) and prints the
 `frontend/.env` lines.
 
-> TODO — fill in after the Preprod deploy runs (values come from
-> `frontend/deployment.json`; do not invent addresses):
+Deployed **2026-12-11** (Preprod). Values from
+[`frontend/deployment.json`](frontend/deployment.json):
 
 | Item | Value |
 |---|---|
-| Treasury address | TODO |
-| Treasury script hash | TODO |
-| Gov token unit (TGOV) | TODO |
-| Gov token policy ID | TODO |
-| Pause Settings policy ID | TODO |
-| Pause Settings address | TODO |
-| DAO Settings policy ID | TODO |
-| DAO Settings address | TODO |
-| DAO proposal script hash | TODO |
-| DAO proposal address | TODO |
-| DAO stake script hash | TODO |
-| DAO stake address | TODO |
-| DAO vote script hash | TODO |
-| DAO vote address | TODO |
-| Demo effect script hash | TODO |
-| Deployer address | TODO |
+| Treasury address | `addr_test1wq3lzwpce6wj40m5ptl4248feafz4tnxgjp8s2er7y8ufeg985dn2` |
+| Treasury script hash | `23f13838ce9d2abf740aff5554e9cf522aae664482782b23f10fc4e5` |
+| Gov token unit (TGOV) | `3806f4d359ff27930fb1653e6c59f7b915832c7a1682e6b6ef6621b454474f56` |
+| Gov token policy ID | `3806f4d359ff27930fb1653e6c59f7b915832c7a1682e6b6ef6621b4` |
+| Pause Settings policy ID | `9ceda9e5c0c590b1417b91b3a75ec95fcfc1fbcc0810525bef0ac2e6` |
+| Pause Settings address | `addr_test1wzwwm209crzepv2p0wgm8f67e90uls0mesypq5jmau9v9estctnem` |
+| DAO Settings policy ID | `cce827bbee9dc7331da3920dcfbef388ec116fe6fd271e3b448afcfd` |
+| DAO Settings address | `addr_test1wrxwsfama6wuwvca5wfqmna77wywcyt0um7jw83mgj90elg365anp` |
+| DAO proposal script hash | `5ec08f8d527bece9b9b9f5ffaa1c07f0bc637ae3904e0826cff7486f` |
+| DAO proposal address | `addr_test1wp0vprud2fa7e6deh86ll2suqlctccm6uwgyuzpxelm5smct90ft4` |
+| DAO stake script hash | `a247bb08910c0c1b18cc950be73af0fbd8ff2628b4f2d137e5bca2c9` |
+| DAO stake address | `addr_test1wz3y0wcgjyxqcxccej2shee67raa3lex9z6095fhuk729jgtzqy5y` |
+| DAO vote script hash | `6f167813b43617e5695ab08a1a89263b90c3219585a31a70bbf934be` |
+| DAO vote address | `addr_test1wph3v7qnksmp0etft2cg5x5fycaepsepjkz6xxnsh0unf0sgk5zwt` |
+| Demo effect script hash | `fed21ea36ceb0bca819a078413a0a7f12853466401bbfc0dcfc98ee4` |
+| Deployer address | `addr_test1qruqfkeqw6m588j79tarcprraf835d8nff54esrxnrf62yhe52agy9kqte9feeax5yst4xxt4hpaq7xs0nzz3z27pjwqsed7mt` |
 
 Production policy: per-spend limit 500 ADA, period cap 1,000 ADA/day,
 fee cap 10 ADA (the devnet E2E proved the real execute tx costs ~2.42 ADA,

@@ -1,1 +1,95 @@
-{"_note":"PLACEHOLDER — replaced by `just deploy-preprod` (see DEPLOY.md). Do not fill in by hand: the deploy script writes this file from the real on-chain deployment (script addresses, policy IDs, settings refs, tx hashes) and prints the frontend/.env lines to paste. Until then the frontend runs in its 'deployment not configured' state.","dao":{"applyDelay":600000,"authKeyHash":null,"launchTxHash":null,"proposalAddress":null,"proposalHash":null,"seedUtxo":{"outputIndex":null,"txHash":null},"settingsAddress":null,"settingsPolicy":null,"stakeAddress":null,"stakeHash":null,"stakeTokenName":"54474f56","stakeTokenPolicy":null,"thresholds":{"accept":100000,"cosign":50000,"create":100000,"execute":200000,"vote":10000},"timings":{"draftLength":86400000,"tallyLength":86400000,"votingLength":86400000},"voteAddress":null,"voteHash":null},"demoEffect":{"amountLovelace":"100000000","recipient":null,"registerTxHash":null,"scriptHash":null},"deployedAt":null,"deployerAddress":null,"frontendEnv":{"VITE_DAO_DEPLOYMENT":null,"VITE_GOV_TOKEN_UNIT":null,"VITE_SETTINGS_DEPLOYMENT":null,"VITE_TREASURY_ADDRESS":null},"govToken":{"mintTxHash":null,"policyId":null,"supply":"2000000","tokenName":"TGOV","tokenNameHex":"54474f56","unit":null},"network":"preprod","settings":{"address":null,"applyDelay":600000,"authKeyHash":null,"launchTxHash":null,"policyId":null,"seedUtxo":{"outputIndex":null,"txHash":null},"tokenName":"Settings"},"treasury":{"address":null,"createTxHash":null,"fundLovelace":"10000000000","policy":{"adminKeyHash":null,"allowedRecipients":[],"feeCap":"10000000","perSpendLimit":"500000000","periodIntervalMs":86400000,"periodMaxSpend":"1000000000"},"scriptHash":null,"utxo":{"outputIndex":null,"txHash":null}},"txHashes":{"daoLaunch":null,"effectRegister":null,"govTokenMint":null,"settingsLaunch":null,"treasuryCreate":null}}
+{
+  "network": "preprod",
+  "deployedAt": "2026-12-11T05:32:04.658Z",
+  "deployerAddress": "addr_test1qruqfkeqw6m588j79tarcprraf835d8nff54esrxnrf62yhe52agy9kqte9feeax5yst4xxt4hpaq7xs0nzz3z27pjwqsed7mt",
+  "settings": {
+    "seedUtxo": {
+      "txHash": "5168583f7a0a7cb82159a599149980abcd91f899c409213f02521dce0f38327d",
+      "outputIndex": 0
+    },
+    "authKeyHash": "f804db2076b7439e5e2afa3c0463ea4f1a34f34a695cc06698d3a512",
+    "applyDelay": 600000,
+    "policyId": "9ceda9e5c0c590b1417b91b3a75ec95fcfc1fbcc0810525bef0ac2e6",
+    "tokenName": "73657474696e6773",
+    "address": "addr_test1wzwwm209crzepv2p0wgm8f67e90uls0mesypq5jmau9v9estctnem",
+    "launchTxHash": "9f27fd780610eb12a8c89e32806ed51f9f1f76300728101f0713957ca9d3bf67"
+  },
+  "govToken": {
+    "policyId": "3806f4d359ff27930fb1653e6c59f7b915832c7a1682e6b6ef6621b4",
+    "tokenName": "TGOV",
+    "tokenNameHex": "54474f56",
+    "supply": "2000000",
+    "unit": "3806f4d359ff27930fb1653e6c59f7b915832c7a1682e6b6ef6621b454474f56",
+    "mintTxHash": "0e4ee3c49e50935bddc0e66a41c1ccb821a44ec4b10e487998258151d08aa738"
+  },
+  "dao": {
+    "seedUtxo": {
+      "txHash": "0e4ee3c49e50935bddc0e66a41c1ccb821a44ec4b10e487998258151d08aa738",
+      "outputIndex": 0
+    },
+    "authKeyHash": "f804db2076b7439e5e2afa3c0463ea4f1a34f34a695cc06698d3a512",
+    "applyDelay": 600000,
+    "stakeTokenPolicy": "3806f4d359ff27930fb1653e6c59f7b915832c7a1682e6b6ef6621b4",
+    "stakeTokenName": "54474f56",
+    "thresholds": {
+      "create": 100000,
+      "cosign": 50000,
+      "accept": 100000,
+      "vote": 10000,
+      "execute": 200000
+    },
+    "timings": {
+      "draftLength": 86400000,
+      "votingLength": 86400000,
+      "tallyLength": 86400000
+    },
+    "stakeHash": "a247bb08910c0c1b18cc950be73af0fbd8ff2628b4f2d137e5bca2c9",
+    "proposalHash": "5ec08f8d527bece9b9b9f5ffaa1c07f0bc637ae3904e0826cff7486f",
+    "voteHash": "6f167813b43617e5695ab08a1a89263b90c3219585a31a70bbf934be",
+    "settingsPolicy": "cce827bbee9dc7331da3920dcfbef388ec116fe6fd271e3b448afcfd",
+    "stakeAddress": "addr_test1wz3y0wcgjyxqcxccej2shee67raa3lex9z6095fhuk729jgtzqy5y",
+    "proposalAddress": "addr_test1wp0vprud2fa7e6deh86ll2suqlctccm6uwgyuzpxelm5smct90ft4",
+    "voteAddress": "addr_test1wph3v7qnksmp0etft2cg5x5fycaepsepjkz6xxnsh0unf0sgk5zwt",
+    "settingsAddress": "addr_test1wrxwsfama6wuwvca5wfqmna77wywcyt0um7jw83mgj90elg365anp",
+    "launchTxHash": "6219d278c7968cb4d6e55b50b593c894f7ba3228f8786693897bd607126b5c4f"
+  },
+  "treasury": {
+    "address": "addr_test1wq3lzwpce6wj40m5ptl4248feafz4tnxgjp8s2er7y8ufeg985dn2",
+    "scriptHash": "23f13838ce9d2abf740aff5554e9cf522aae664482782b23f10fc4e5",
+    "policy": {
+      "adminKeyHash": "f804db2076b7439e5e2afa3c0463ea4f1a34f34a695cc06698d3a512",
+      "allowedRecipients": [
+        "addr_test1qruqfkeqw6m588j79tarcprraf835d8nff54esrxnrf62yhe52agy9kqte9feeax5yst4xxt4hpaq7xs0nzz3z27pjwqsed7mt"
+      ],
+      "perSpendLimit": "500000000",
+      "periodIntervalMs": 86400000,
+      "periodMaxSpend": "1000000000",
+      "feeCap": "10000000"
+    },
+    "fundLovelace": "9900000000",
+    "createTxHash": "fe9550da8a8cd89e75b351219c67ae821d18560459feadcd7d78a1cd335090ad",
+    "utxo": {
+      "txHash": "fe9550da8a8cd89e75b351219c67ae821d18560459feadcd7d78a1cd335090ad",
+      "outputIndex": 0
+    }
+  },
+  "demoEffect": {
+    "recipient": "addr_test1qruqfkeqw6m588j79tarcprraf835d8nff54esrxnrf62yhe52agy9kqte9feeax5yst4xxt4hpaq7xs0nzz3z27pjwqsed7mt",
+    "amountLovelace": "100000000",
+    "scriptHash": "fed21ea36ceb0bca819a078413a0a7f12853466401bbfc0dcfc98ee4",
+    "registerTxHash": "f903df5c272adb365a5af4f8c4104ed3538e4b453800c728269b2f7311c85ba9"
+  },
+  "txHashes": {
+    "settingsLaunch": "9f27fd780610eb12a8c89e32806ed51f9f1f76300728101f0713957ca9d3bf67",
+    "govTokenMint": "0e4ee3c49e50935bddc0e66a41c1ccb821a44ec4b10e487998258151d08aa738",
+    "daoLaunch": "6219d278c7968cb4d6e55b50b593c894f7ba3228f8786693897bd607126b5c4f",
+    "treasuryCreate": "fe9550da8a8cd89e75b351219c67ae821d18560459feadcd7d78a1cd335090ad",
+    "effectRegister": "f903df5c272adb365a5af4f8c4104ed3538e4b453800c728269b2f7311c85ba9"
+  },
+  "frontendEnv": {
+    "VITE_SETTINGS_DEPLOYMENT": "{\"seedUtxo\":{\"txHash\":\"5168583f7a0a7cb82159a599149980abcd91f899c409213f02521dce0f38327d\",\"outputIndex\":0},\"authKeyHash\":\"f804db2076b7439e5e2afa3c0463ea4f1a34f34a695cc06698d3a512\",\"applyDelay\":600000}",
+    "VITE_DAO_DEPLOYMENT": "{\"seedUtxo\":{\"txHash\":\"0e4ee3c49e50935bddc0e66a41c1ccb821a44ec4b10e487998258151d08aa738\",\"outputIndex\":0},\"authKeyHash\":\"f804db2076b7439e5e2afa3c0463ea4f1a34f34a695cc06698d3a512\",\"applyDelay\":600000,\"stakeTokenPolicy\":\"3806f4d359ff27930fb1653e6c59f7b915832c7a1682e6b6ef6621b4\",\"stakeTokenName\":\"54474f56\",\"thresholds\":{\"create\":100000,\"cosign\":50000,\"accept\":100000,\"vote\":10000,\"execute\":200000},\"timings\":{\"draftLength\":86400000,\"votingLength\":86400000,\"tallyLength\":86400000}}",
+    "VITE_GOV_TOKEN_UNIT": "3806f4d359ff27930fb1653e6c59f7b915832c7a1682e6b6ef6621b454474f56",
+    "VITE_TREASURY_ADDRESS": "addr_test1wq3lzwpce6wj40m5ptl4248feafz4tnxgjp8s2er7y8ufeg985dn2"
+  }
+}
