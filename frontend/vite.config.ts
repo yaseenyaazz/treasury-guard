@@ -119,6 +119,28 @@ export default defineConfig({
     esbuildOptions: { target: "es2022" },
   },
   resolve: {
+    // MeshJS version trap (dashboard 0 ADA, Dec 2026): `@meshsdk/react`
+    // ships nested copies of `@meshsdk/common`, `@meshsdk/core-cst` and
+    // `@meshsdk/transaction` at 1.9.0-beta.89/98, while the top level is
+    // 2.0.1. Without dedupe the browser bundle can resolve the off-chain
+    // code's MeshJS imports to the nested 1.9.x copies, whose
+    // `scriptAddress` / `deserializeDatum` / `serializeAddressObj` behave
+    // differently from 2.0.1: the treasury address derives as a base
+    // address (with a stake credential) instead of the deployed enterprise
+    // address, and the treasury datum decode fails, so the dashboard reads
+    // an empty address and reports 0 ADA. Force a single copy (the
+    // top-level 2.0.1) for the packages the off-chain code uses.
+    // `@meshsdk/wallet` is deliberately NOT deduped: `@meshsdk/react`
+    // imports `MeshCardanoBrowserWallet` / `MeshCardanoHeadlessWallet` /
+    // `AddressType` from it, and the top-level 2.0.1 wallet does not
+    // export them — deduping it breaks the dev server at startup.
+    dedupe: [
+      "@meshsdk/core",
+      "@meshsdk/common",
+      "@meshsdk/core-cst",
+      "@meshsdk/transaction",
+      "@meshsdk/provider",
+    ],
     alias: [
       {
         // libsodium-wrappers-sumo 0.7.16 ships an ESM wrapper that imports
