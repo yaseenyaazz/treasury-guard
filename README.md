@@ -19,6 +19,15 @@ integration tests). See `spec/spec.md` for the full protocol spec and
 Solo: **yasi** — GitHub [@yaseenyaazz](https://github.com/yaseenyaazz),
 contact yaseenyaazz0@gmail.com.
 
+## Screenshots
+
+![TreasuryGuard dashboard on Preprod: 9,900 ADA treasury under policy, per-spend limit 500 ADA, period cap 1,000 ADA, spent 0, fee cap 10 ADA, live proposal in voting](docs/dashboard.svg)
+
+The dashboard against the live Preprod deployment: treasury balance under
+policy, the four spending limits the validator enforces, and the live
+100 ADA spend proposal (accepted, voted yes with 200,000 TGOV, heading to
+tally and execution). Run it yourself with `just frontend`.
+
 ## How it works
 
 A spend only leaves the treasury if **both** gates pass: the DAO voted for

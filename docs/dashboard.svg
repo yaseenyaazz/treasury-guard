@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1020"/>
+      <stop offset="1" stop-color="#131a33"/>
+    </linearGradient>
+    <linearGradient id="hero" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#1b2a52"/>
+      <stop offset="1" stop-color="#123a4d"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <!-- header -->
+  <text x="48" y="64" font-size="30" font-weight="700" fill="#ffffff">🛡️ TreasuryGuard</text>
+  <rect x="880" y="36" width="130" height="36" rx="18" fill="#123524"/>
+  <circle cx="904" cy="54" r="6" fill="#2ecc71"/>
+  <text x="920" y="60" font-size="16" fill="#2ecc71">Preprod</text>
+  <rect x="1024" y="36" width="128" height="36" rx="18" fill="#1e2a4a"/>
+  <text x="1044" y="60" font-size="16" fill="#cfe0ff">Wallet ✓</text>
+  <!-- tabs -->
+  <g font-size="17" fill="#9fb3d9">
+    <rect x="48" y="96" width="140" height="40" rx="20" fill="#2b4acb"/>
+    <text x="72" y="122" fill="#ffffff" font-weight="600">Dashboard</text>
+    <text x="216" y="122">Proposals</text>
+    <text x="336" y="122">Execute</text>
+    <text x="436" y="122">Emergency pause</text>
+    <text x="616" y="122">Payroll</text>
+  </g>
+  <!-- hero card -->
+  <rect x="48" y="164" width="1104" height="210" rx="20" fill="url(#hero)" stroke="#2b4acb" stroke-opacity="0.5"/>
+  <text x="88" y="216" font-size="17" fill="#9fb3d9" letter-spacing="2">TREASURY BALANCE · LIVE ON PREPROD</text>
+  <text x="88" y="292" font-size="76" font-weight="800" fill="#ffffff">9,900 <tspan font-size="36" fill="#9fb3d9">ADA</tspan></text>
+  <rect x="880" y="196" width="110" height="36" rx="18" fill="#123524"/>
+  <circle cx="904" cy="214" r="6" fill="#2ecc71"/>
+  <text x="920" y="220" font-size="16" fill="#2ecc71">Live</text>
+  <text x="88" y="336" font-size="16" fill="#cfe0ff" font-family="Consolas, monospace">addr_test1wq3lzwpce6wj40m5ptl4248feafz4tnxgjp8s2er7y8ufeg985dn2</text>
+  <!-- period progress -->
+  <text x="760" y="336" font-size="15" fill="#9fb3d9">Spent this period: 0 / 1,000 ADA</text>
+  <rect x="760" y="348" width="352" height="10" rx="5" fill="#24335c"/>
+  <rect x="760" y="348" width="4" height="10" rx="5" fill="#2ecc71"/>
+  <!-- stat cards -->
+  <g>
+    <rect x="48" y="404" width="264" height="130" rx="16" fill="#141d38" stroke="#24335c"/>
+    <text x="76" y="444" font-size="15" fill="#9fb3d9" letter-spacing="1">PER-SPEND LIMIT</text>
+    <text x="76" y="492" font-size="38" font-weight="700" fill="#ffffff">500 ADA</text>
+    <rect x="328" y="404" width="264" height="130" rx="16" fill="#141d38" stroke="#24335c"/>
+    <text x="356" y="444" font-size="15" fill="#9fb3d9" letter-spacing="1">PERIOD CAP</text>
+    <text x="356" y="492" font-size="38" font-weight="700" fill="#ffffff">1,000 ADA</text>
+    <rect x="608" y="404" width="264" height="130" rx="16" fill="#141d38" stroke="#24335c"/>
+    <text x="636" y="444" font-size="15" fill="#9fb3d9" letter-spacing="1">SPENT THIS PERIOD</text>
+    <text x="636" y="492" font-size="38" font-weight="700" fill="#ffffff">0 ADA</text>
+    <rect x="888" y="404" width="264" height="130" rx="16" fill="#141d38" stroke="#24335c"/>
+    <text x="916" y="444" font-size="15" fill="#9fb3d9" letter-spacing="1">FEE CAP</text>
+    <text x="916" y="492" font-size="38" font-weight="700" fill="#ffffff">10 ADA</text>
+  </g>
+  <!-- proposal strip -->
+  <rect x="48" y="562" width="1104" height="72" rx="16" fill="#101a30" stroke="#24335c"/>
+  <circle cx="88" cy="598" r="8" fill="#f5b041"/>
+  <text x="112" y="592" font-size="18" font-weight="600" fill="#ffffff">Live proposal: spend 100 ADA</text>
+  <text x="112" y="618" font-size="15" fill="#9fb3d9">Accepted ✓ · Voted yes with 200,000 TGOV ✓ · Tally next · Execution after tally</text>
+  <text x="880" y="606" font-size="16" fill="#2ecc71">Voting</text>
+</svg>
