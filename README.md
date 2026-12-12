@@ -19,6 +19,90 @@ integration tests). See `spec/spec.md` for the full protocol spec and
 Solo: **yasi** — GitHub [@yaseenyaazz](https://github.com/yaseenyaazz),
 contact yaseenyaazz0@gmail.com.
 
+## How it works
+
+A spend only leaves the treasury if **both** gates pass: the DAO voted for
+it, and the treasury validator's spending policy allows it. Neither gate
+alone is enough.
+
+```mermaid
+flowchart TD
+    A[Member stakes TGOV] --> B[Create proposal<br/>register treasury_effect]
+    B --> C[Draft phase]
+    C --> D[Accept: stake reaches threshold]
+    D --> E[Voting phase<br/>TGOV holders vote]
+    E --> F[Tally phase]
+    F --> G{Proposal won?}
+    G -- No --> H[Rejected<br/>treasury untouched]
+    G -- Yes --> I[Execute: endProposal + spend<br/>in one transaction]
+    I --> J{treasury validator checks}
+    J --> J1[DAO win proven<br/>via treasury_effect]
+    J --> J2[Recipient on allow-list]
+    J --> J3[Amount under per-spend cap]
+    J --> J4[Period total under period cap]
+    J --> J5[Fee under fee cap]
+    J --> J6[Settings pause is OFF]
+    J1 & J2 & J3 & J4 & J5 & J6 --> K{All checks pass?}
+    K -- Yes --> L[Recipient paid<br/>treasury continues with<br/>updated period accumulator]
+    K -- No --> M[Transaction rejected<br/>by the validator]
+```
+
+Emergency pause sits above everything: flip the Settings `pause_protocol`
+flag and every spend fails until it is unpaused (after the Settings apply
+delay), even for a proposal that already won its vote.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph User["User"]
+        W[Eternl wallet<br/>CIP-30]
+    end
+    subgraph FE["frontend/ — Vite + React"]
+        UI[Dashboard · Proposals<br/>Execute · Pause · Payroll]
+    end
+    subgraph OFF["off-chain/ — MeshJS builders"]
+        B[treasury.ts · dao.ts<br/>settings.ts · deploy]
+    end
+    subgraph ON["on-chain/ — Aiken validators"]
+        T[treasury<br/>spending policy]
+        TE[treasury_effect<br/>proves DAO win]
+        GT[gov_token<br/>TGOV one-shot mint]
+    end
+    subgraph LIB["ContractsLibrary"]
+        DAO[DAO<br/>proposals · stake · vote]
+        SET[Settings<br/>emergency pause]
+        VEST[Linear vesting<br/>payroll]
+    end
+    subgraph CHAIN["Cardano Preprod"]
+        TU[Treasury UTxO<br/>9,900 ADA under policy]
+        PU[Proposal / stake /<br/>vote UTxOs]
+    end
+    W --> UI
+    UI --> B
+    B -->|builds transactions| T
+    B --> TE
+    B --> GT
+    B --> DAO
+    B --> SET
+    B --> VEST
+    T --> TU
+    TE --> TU
+    DAO --> PU
+    SET -.->|pause gate| T
+    UI -.->|reads via Koios / Demeter| CHAIN
+```
+
+- **Custom validators** (`on-chain/`): `treasury` enforces the spending
+  policy, `treasury_effect` proves the DAO poll was won and pins the
+  recipient/amount, `gov_token` mints TGOV exactly once.
+- **ContractsLibrary**: DAO governance, Settings emergency pause, and
+  linear vesting for payroll — composed, not rewritten.
+- **Off-chain builders** (`off-chain/`): the same TypeScript transaction
+  builders the tests prove are the ones the frontend ships.
+- **Frontend** (`frontend/`): one command, `just frontend`, against
+  Preprod; reads chain state via Koios (no key) or Demeter.
+
 ## Preprod deployment
 
 Network: **Preprod**. Deployment runbook: [`DEPLOY.md`](DEPLOY.md).
@@ -54,7 +138,7 @@ so a 2 ADA cap would brick the treasury), DAO phases 1 day each, Settings
 apply delay 10 minutes. Treasury funded with 9,900 tADA; TGOV supply
 2,000,000.
 
-## Architecture
+## Repository layout
 
 ```
 treasury-guard/
