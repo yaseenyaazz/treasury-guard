@@ -73,6 +73,20 @@ export async function waitForTx(
 
 /** The chain's "now": the latest block's time (POSIX ms). */
 export async function chainTime(provider: GiftCardProvider): Promise<number> {
+  // Koios does not serve `blocks/latest` (404) — its tip endpoint carries
+  // `block_time` instead. Try the tip first (Koios, the default provider
+  // when no Demeter key is set), then fall back to `blocks/latest`
+  // (Blockfrost-style providers, e.g. Demeter). Mirrors chainTime in
+  // off-chain/src/settings.ts.
+  try {
+    const tip = (await provider.get("tip")) as unknown;
+    const first = Array.isArray(tip) ? tip[0] : tip;
+    if (first && typeof (first as { block_time?: unknown }).block_time === "number") {
+      return (first as { block_time: number }).block_time * 1000;
+    }
+  } catch {
+    // Not a Koios provider (or no tip) — fall through to blocks/latest.
+  }
   const block = await provider.get("blocks/latest");
   return Number(block.time) * 1000;
 }
